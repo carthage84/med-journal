@@ -185,6 +185,11 @@ mod tests {
                 show_cycle_tracking: true,
                 patient_label: "J.K.".into(),
                 diagnosis_note: "Focal epilepsy, hypertension".into(),
+                alarm_mode: true,
+                alarm_sound_uri: "content://media/internal/audio/media/42".into(),
+                alarm_sound_name: "Argon".into(),
+                alarm_snooze_minutes: 15,
+                alarm_vibrate: true,
             })
             .unwrap();
         assert_eq!(db.get_settings().unwrap(), settings);

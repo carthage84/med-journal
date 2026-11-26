@@ -74,6 +74,28 @@ pub struct AppSettings {
     pub show_cycle_tracking: bool,
     pub patient_label: String,
     pub diagnosis_note: String,
+    /// When true, medication reminders act like a looping alarm clock instead of a short chime.
+    #[serde(default = "default_true")]
+    pub alarm_mode: bool,
+    /// Android system ringtone/alarm content:// URI or desktop built-in tone id ("classic_alarm", "urgent_pulse", "gentle_bell").
+    #[serde(default)]
+    pub alarm_sound_uri: String,
+    /// Human-readable display name of the selected alarm sound.
+    #[serde(default)]
+    pub alarm_sound_name: String,
+    /// Snooze duration in minutes (clamped to 1..=60).
+    #[serde(default = "default_snooze_minutes")]
+    pub alarm_snooze_minutes: u16,
+    #[serde(default = "default_true")]
+    pub alarm_vibrate: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_snooze_minutes() -> u16 {
+    10
 }
 
 impl Default for AppSettings {
@@ -86,6 +108,11 @@ impl Default for AppSettings {
             show_cycle_tracking: true,
             patient_label: String::new(),
             diagnosis_note: String::new(),
+            alarm_mode: true,
+            alarm_sound_uri: String::new(),
+            alarm_sound_name: String::new(),
+            alarm_snooze_minutes: 10,
+            alarm_vibrate: true,
         }
     }
 }

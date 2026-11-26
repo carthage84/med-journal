@@ -47,6 +47,27 @@ impl Database {
                 .get("diagnosis_note")
                 .cloned()
                 .unwrap_or(defaults.diagnosis_note),
+            alarm_mode: map
+                .get("alarm_mode")
+                .map(|v| v == "true")
+                .unwrap_or(defaults.alarm_mode),
+            alarm_sound_uri: map
+                .get("alarm_sound_uri")
+                .cloned()
+                .unwrap_or(defaults.alarm_sound_uri),
+            alarm_sound_name: map
+                .get("alarm_sound_name")
+                .cloned()
+                .unwrap_or(defaults.alarm_sound_name),
+            alarm_snooze_minutes: map
+                .get("alarm_snooze_minutes")
+                .and_then(|v| v.parse::<u16>().ok())
+                .map(|m| m.clamp(1, 60))
+                .unwrap_or(defaults.alarm_snooze_minutes),
+            alarm_vibrate: map
+                .get("alarm_vibrate")
+                .map(|v| v == "true")
+                .unwrap_or(defaults.alarm_vibrate),
         })
     }
 
@@ -59,6 +80,11 @@ impl Database {
             show_cycle_tracking: settings.show_cycle_tracking,
             patient_label: settings.patient_label.trim().to_string(),
             diagnosis_note: settings.diagnosis_note.trim().to_string(),
+            alarm_mode: settings.alarm_mode,
+            alarm_sound_uri: settings.alarm_sound_uri.trim().to_string(),
+            alarm_sound_name: settings.alarm_sound_name.trim().to_string(),
+            alarm_snooze_minutes: settings.alarm_snooze_minutes.clamp(1, 60),
+            alarm_vibrate: settings.alarm_vibrate,
         };
 
         let pairs = [
@@ -68,14 +94,18 @@ impl Database {
             ("default_posture", cleaned.default_posture.as_str().to_string()),
             (
                 "show_cycle_tracking",
-                if cleaned.show_cycle_tracking {
-                    "true".to_string()
-                } else {
-                    "false".to_string()
-                },
+                bool_str(cleaned.show_cycle_tracking),
             ),
             ("patient_label", cleaned.patient_label.clone()),
             ("diagnosis_note", cleaned.diagnosis_note.clone()),
+            ("alarm_mode", bool_str(cleaned.alarm_mode)),
+            ("alarm_sound_uri", cleaned.alarm_sound_uri.clone()),
+            ("alarm_sound_name", cleaned.alarm_sound_name.clone()),
+            (
+                "alarm_snooze_minutes",
+                cleaned.alarm_snooze_minutes.to_string(),
+            ),
+            ("alarm_vibrate", bool_str(cleaned.alarm_vibrate)),
         ];
 
         for (k, v) in pairs {
@@ -88,5 +118,13 @@ impl Database {
             )?;
         }
         Ok(cleaned)
+    }
+}
+
+fn bool_str(val: bool) -> String {
+    if val {
+        "true".to_string()
+    } else {
+        "false".to_string()
     }
 }
