@@ -1,0 +1,30 @@
+# Rust / Cargo
+/target
+**/target
+
+# Node / UI
+ui/node_modules
+ui/dist
+*.log
+
+# Tauri / Android generated artifacts
+src-tauri/gen/schemas
+src-tauri/gen/android/app/build
+src-tauri/gen/android/.gradle
+src-tauri/gen/android/local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Local databases & temporary exports
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

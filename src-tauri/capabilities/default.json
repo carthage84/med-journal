@@ -1,0 +1,15 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default offline-only permissions for Med Journal",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "dialog:default",
+    "fs:default",
+    "fs:allow-app-local-data-read",
+    "fs:allow-app-local-data-write",
+    "fs:allow-cache-read",
+    "fs:allow-cache-write"
+  ]
+}
