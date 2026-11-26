@@ -219,15 +219,15 @@ pub fn compute_bp_averages(
     pulse_2: Option<u16>,
 ) -> (u16, u16, Option<u16>) {
     let avg_sys = match systolic_2 {
-        Some(s2) => ((u32::from(systolic) + u32::from(s2) + 1) / 2) as u16,
+        Some(s2) => (u32::from(systolic) + u32::from(s2)).div_ceil(2) as u16,
         None => systolic,
     };
     let avg_dia = match diastolic_2 {
-        Some(d2) => ((u32::from(diastolic) + u32::from(d2) + 1) / 2) as u16,
+        Some(d2) => (u32::from(diastolic) + u32::from(d2)).div_ceil(2) as u16,
         None => diastolic,
     };
     let avg_hr = match (pulse, pulse_2) {
-        (Some(p1), Some(p2)) => Some(((u32::from(p1) + u32::from(p2) + 1) / 2) as u16),
+        (Some(p1), Some(p2)) => Some((u32::from(p1) + u32::from(p2)).div_ceil(2) as u16),
         (Some(p1), None) => Some(p1),
         (None, Some(p2)) => Some(p2),
         (None, None) => None,

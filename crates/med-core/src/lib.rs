@@ -2,11 +2,13 @@
 
 pub mod classification;
 pub mod error;
+pub mod export;
 pub mod models;
 pub mod storage;
 
 pub use classification::BpCategory;
 pub use error::{CoreError, CoreResult};
+pub use export::{BackupBundle, ExportOptions, ImportSummary};
 pub use models::*;
 pub use storage::Database;
 
@@ -160,5 +162,106 @@ mod tests {
         assert_eq!(summary.seizure_stats.days_since_last, Some(2));
         assert_eq!(summary.active_medications_count, 1);
         assert!(summary.today_log.is_some());
+    }
+
+    #[test]
+    fn export_csv_json_import_and_pdf_with_polish_chars() {
+        let db = Database::open_in_memory().unwrap();
+        db.save_settings(&AppSettings {
+            patient_label: "Żaneta Łącka".into(),
+            diagnosis_note: "Padaczka ogniskowa, nadciśnienie tętnicze".into(),
+            ..AppSettings::default()
+        })
+        .unwrap();
+        db.create_medication(&NewMedication {
+            name: "Lamotrygina".into(),
+            dosage: "100 mg".into(),
+            schedule: "rano i wieczorem".into(),
+            category: MedicationCategory::Epilepsy,
+            active: true,
+            started_at: Some("2026-01-10".into()),
+            changed_at: None,
+            notes: "Dobrze tolerowana".into(),
+        })
+        .unwrap();
+        db.create_blood_pressure(&NewBloodPressureEntry {
+            measured_at: "2026-11-25T08:00:00".into(),
+            systolic: 128,
+            diastolic: 82,
+            pulse: Some(68),
+            systolic_2: Some(124),
+            diastolic_2: Some(80),
+            pulse_2: Some(66),
+            day_period: DayPeriod::Morning,
+            arm: Arm::Left,
+            posture: Posture::Sitting,
+            medication_relation: MedicationRelation::BeforeMeds,
+            arrhythmia_detected: false,
+            symptoms: vec!["ból głowy".into()],
+            notes: "Śniadanie po pomiarze".into(),
+        })
+        .unwrap();
+        db.create_seizure(&NewSeizureEntry {
+            occurred_at: "2026-11-25T22:10:00".into(),
+            duration_seconds: Some(75),
+            used_stopwatch: true,
+            consciousness: ConsciousnessState::Impaired,
+            seizure_types: vec!["ogniskowy ruchowy".into()],
+            aura_present: true,
+            aura_symptoms: vec!["uczucie w żołądku".into()],
+            triggers: vec!["niedobór snu".into()],
+            post_ictal_symptoms: vec!["senność".into(), "splątanie".into()],
+            recovery_minutes: Some(15),
+            injury_occurred: false,
+            injury_details: String::new(),
+            rescue_med_given: false,
+            rescue_med_details: String::new(),
+            emergency_called: false,
+            reporter: Reporter::Witness,
+            notes: "Żółć gęślą jaźń".into(),
+        })
+        .unwrap();
+        db.upsert_daily_log(&DailyLogEntry {
+            date: "2026-11-25".into(),
+            meds_taken: true,
+            missed_meds_note: String::new(),
+            sleep_hours: Some(6.5),
+            sleep_quality: Some(SleepQuality::Fair),
+            stress_level: Some(3),
+            side_effects: vec!["senność".into()],
+            cycle_phase: Some(CyclePhase::Luteal),
+            notes: "Późne pójście spać".into(),
+        })
+        .unwrap();
+
+        let opts = ExportOptions::default();
+
+        // CSV checks (UTF-8 BOM + Polish headers/content)
+        let bp_csv = db.export_blood_pressure_csv(&opts.date_filter()).unwrap();
+        assert!(bp_csv.starts_with('\u{FEFF}'));
+        assert!(bp_csv.contains("Średnia SYS"));
+        assert!(bp_csv.contains("ból głowy"));
+
+        let sz_csv = db.export_seizures_csv(&opts.date_filter()).unwrap();
+        assert!(sz_csv.contains("niedobór snu"));
+
+        let daily_csv = db.export_daily_logs_csv(&opts.date_filter()).unwrap();
+        assert!(daily_csv.contains("Faza lutealna"));
+
+        // JSON backup + restore into clean DB
+        let json = db.export_json(&opts).unwrap();
+        let mut restored = Database::open_in_memory().unwrap();
+        let summary = restored.import_json(&json, true).unwrap();
+        assert_eq!(summary.blood_pressure_imported, 1);
+        assert_eq!(summary.seizures_imported, 1);
+        assert_eq!(summary.daily_logs_imported, 1);
+        assert_eq!(summary.medications_imported, 1);
+        assert!(summary.settings_restored);
+        assert_eq!(restored.get_settings().unwrap().patient_label, "Żaneta Łącka");
+
+        // PDF generation check
+        let pdf = db.export_pdf(&opts).unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+        assert!(pdf.len() > 2_000);
     }
 }
