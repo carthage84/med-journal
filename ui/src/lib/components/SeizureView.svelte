@@ -19,6 +19,7 @@
     type StopwatchCapture,
   } from '../types';
   import ConfirmDialog from './ConfirmDialog.svelte';
+  import SeizureCharts from './SeizureCharts.svelte';
   import SeizureTimer from './SeizureTimer.svelte';
 
   interface Props {
@@ -377,6 +378,8 @@
       {saving ? t('seizure.saving') : t('seizure.save_btn')}
     </button>
   </form>
+
+  <SeizureCharts {entries} />
 
   <section class="stack-sm" aria-label={t('seizure.history_aria')}>
     <h2 class="section-title">{t('seizure.history_title', { count: entries.length })}</h2>

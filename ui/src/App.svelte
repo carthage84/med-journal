@@ -162,6 +162,7 @@
     {:else if activeTab === 'dashboard'}
       <DashboardView
         {summary}
+        {bpEntries}
         onNavigate={(tab) => (activeTab = tab)}
         onStopwatchComplete={handleStopwatchComplete}
       />

@@ -9,6 +9,7 @@
     type DailyLogEntry,
     type SleepQuality,
   } from '../types';
+  import DailyLogCharts from './DailyLogCharts.svelte';
 
   interface Props {
     logs: DailyLogEntry[];
@@ -207,6 +208,8 @@
       {saving ? t('daily.saving') : t('daily.save_btn')}
     </button>
   </form>
+
+  <DailyLogCharts {logs} />
 
   <section class="stack-sm" aria-label={t('daily.history_aria')}>
     <h2 class="section-title">{t('daily.history_title', { count: logs.length })}</h2>

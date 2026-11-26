@@ -7,17 +7,19 @@
     sleepQualityLabel,
   } from '../format';
   import { t } from '../i18n/index.svelte';
-  import type { DashboardSummary, StopwatchCapture } from '../types';
+  import type { BloodPressureEntry, DashboardSummary, StopwatchCapture } from '../types';
   import type { TabId } from './BottomNav.svelte';
+  import BpChart from './BpChart.svelte';
   import SeizureTimer from './SeizureTimer.svelte';
 
   interface Props {
     summary: DashboardSummary | null;
+    bpEntries: BloodPressureEntry[];
     onNavigate: (tab: TabId) => void;
     onStopwatchComplete: (capture: StopwatchCapture) => void;
   }
 
-  let { summary, onNavigate, onStopwatchComplete }: Props = $props();
+  let { summary, bpEntries, onNavigate, onStopwatchComplete }: Props = $props();
 </script>
 
 <div class="stack">
@@ -88,6 +90,10 @@
             </strong>
           </div>
         </div>
+      {/if}
+
+      {#if bpEntries.length >= 2}
+        <BpChart entries={bpEntries} compact />
       {/if}
     </section>
 

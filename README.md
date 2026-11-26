@@ -18,7 +18,7 @@ All health data stays strictly local in an embedded SQLite database on the user'
   - Quick daily check-in: medication adherence, sleep duration & quality, stress level (1–5), medication side effects, and optional menstrual cycle phase tracking.
   - Medication & dosage list (with start and dose-change dates) included in doctor-ready reports.
 - **User-Controlled Exports & Backups:**
-  - **PDF report** generated locally in pure Rust (`krilla` + embedded DejaVu Sans with full Unicode/diacritics support) for medical consultations.
+  - **PDF report** generated locally in pure Rust (`krilla` + embedded DejaVu Sans with full Unicode/diacritics support) featuring crisp vector charts (BP/pulse trend, category distribution, monthly seizure frequency, top triggers, medication adherence, and sleep duration) alongside detailed tables for medical consultations.
   - **CSV** exports (UTF-8 BOM) for blood pressure, seizures, and daily logs.
   - **JSON** full lossless backup with transactional import/restore (idempotent upsert, no duplicates).
 - **Fast, Accessible Mobile-First UI:**
