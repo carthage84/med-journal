@@ -1,7 +1,10 @@
 use crate::error::{CoreError, CoreResult};
-use crate::models::{Medication, MedicationCategory, NewMedication};
+use crate::models::{
+    DateRangeFilter, IntakeStatus, Medication, MedicationCategory, MedicationIntake, NewMedication,
+    NewMedicationIntake, ScheduledDoseItem, normalize_reminder_times, normalize_timestamp,
+};
 use crate::storage::Database;
-use rusqlite::{Row, params};
+use rusqlite::{OptionalExtension, Row, params};
 use uuid::Uuid;
 
 impl Database {
@@ -28,11 +31,13 @@ impl Database {
     }
 
     pub(crate) fn upsert_medication(&self, med: &Medication) -> CoreResult<()> {
+        let times_json = serde_json::to_string(&med.reminder_times)?;
         self.conn.execute(
             r#"
             INSERT INTO medications (
-                id, name, dosage, schedule, category, active, started_at, changed_at, notes
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                id, name, dosage, schedule, category, active, started_at, changed_at, notes,
+                reminder_enabled, reminder_times_json
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
             ON CONFLICT(id) DO UPDATE SET
                 name = excluded.name,
                 dosage = excluded.dosage,
@@ -41,7 +46,9 @@ impl Database {
                 active = excluded.active,
                 started_at = excluded.started_at,
                 changed_at = excluded.changed_at,
-                notes = excluded.notes
+                notes = excluded.notes,
+                reminder_enabled = excluded.reminder_enabled,
+                reminder_times_json = excluded.reminder_times_json
             "#,
             params![
                 med.id,
@@ -53,22 +60,43 @@ impl Database {
                 med.started_at,
                 med.changed_at,
                 med.notes,
+                i32::from(med.reminder_enabled),
+                times_json,
             ],
         )?;
         Ok(())
     }
 
+    pub fn get_medication(&self, id: &str) -> CoreResult<Option<Medication>> {
+        let med = self
+            .conn
+            .query_row(
+                r#"
+                SELECT id, name, dosage, schedule, category, active, started_at, changed_at, notes,
+                       reminder_enabled, reminder_times_json
+                FROM medications
+                WHERE id = ?1
+                "#,
+                [id],
+                map_medication_row,
+            )
+            .optional()?;
+        Ok(med)
+    }
+
     pub fn list_medications(&self, active_only: bool) -> CoreResult<Vec<Medication>> {
         let sql = if active_only {
             r#"
-            SELECT id, name, dosage, schedule, category, active, started_at, changed_at, notes
+            SELECT id, name, dosage, schedule, category, active, started_at, changed_at, notes,
+                   reminder_enabled, reminder_times_json
             FROM medications
             WHERE active = 1
             ORDER BY category ASC, name ASC
             "#
         } else {
             r#"
-            SELECT id, name, dosage, schedule, category, active, started_at, changed_at, notes
+            SELECT id, name, dosage, schedule, category, active, started_at, changed_at, notes,
+                   reminder_enabled, reminder_times_json
             FROM medications
             ORDER BY active DESC, category ASC, name ASC
             "#
@@ -91,6 +119,164 @@ impl Database {
         }
         Ok(())
     }
+
+    /// Record taking or skipping a medication dose with an exact timestamp.
+    /// If a record already exists for the same `(medication_id, scheduled_date, scheduled_time)`,
+    /// it is updated in-place to avoid duplicate logs for a scheduled slot.
+    pub fn record_medication_intake(
+        &self,
+        input: &NewMedicationIntake,
+    ) -> CoreResult<MedicationIntake> {
+        input.validate()?;
+        let med = self
+            .get_medication(&input.medication_id)?
+            .ok_or_else(|| CoreError::not_found("err.not_found.medication", &input.medication_id))?;
+
+        let scheduled_date = input.scheduled_date.trim().to_string();
+        let scheduled_time = input
+            .scheduled_time
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
+
+        let existing_id: Option<String> = if let Some(ref slot_time) = scheduled_time {
+            self.conn
+                .query_row(
+                    r#"
+                    SELECT id FROM medication_intakes
+                    WHERE medication_id = ?1 AND scheduled_date = ?2 AND scheduled_time = ?3
+                    LIMIT 1
+                    "#,
+                    params![med.id, scheduled_date, slot_time],
+                    |row| row.get(0),
+                )
+                .optional()?
+        } else {
+            None
+        };
+
+        let intake = MedicationIntake {
+            id: existing_id.unwrap_or_else(|| Uuid::new_v4().to_string()),
+            medication_id: med.id,
+            medication_name: med.name,
+            dosage: med.dosage,
+            scheduled_date,
+            scheduled_time,
+            status: input.status,
+            taken_at: normalize_timestamp(&input.taken_at),
+            notes: input.notes.trim().to_string(),
+        };
+        self.upsert_medication_intake(&intake)?;
+        Ok(intake)
+    }
+
+    pub(crate) fn upsert_medication_intake(&self, intake: &MedicationIntake) -> CoreResult<()> {
+        self.conn.execute(
+            r#"
+            INSERT INTO medication_intakes (
+                id, medication_id, medication_name, dosage,
+                scheduled_date, scheduled_time, status, taken_at, notes
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+            ON CONFLICT(id) DO UPDATE SET
+                medication_id = excluded.medication_id,
+                medication_name = excluded.medication_name,
+                dosage = excluded.dosage,
+                scheduled_date = excluded.scheduled_date,
+                scheduled_time = excluded.scheduled_time,
+                status = excluded.status,
+                taken_at = excluded.taken_at,
+                notes = excluded.notes
+            "#,
+            params![
+                intake.id,
+                intake.medication_id,
+                intake.medication_name,
+                intake.dosage,
+                intake.scheduled_date,
+                intake.scheduled_time,
+                intake.status.as_str(),
+                intake.taken_at,
+                intake.notes,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_medication_intakes(
+        &self,
+        filter: &DateRangeFilter,
+    ) -> CoreResult<Vec<MedicationIntake>> {
+        let mut stmt = self.conn.prepare(
+            r#"
+            SELECT id, medication_id, medication_name, dosage,
+                   scheduled_date, scheduled_time, status, taken_at, notes
+            FROM medication_intakes
+            WHERE (?1 IS NULL OR scheduled_date >= ?1)
+              AND (?2 IS NULL OR scheduled_date <= ?2)
+            ORDER BY scheduled_date DESC, taken_at DESC
+            "#,
+        )?;
+        let rows = stmt.query_map(params![filter.from, filter.to], map_intake_row)?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row?);
+        }
+        Ok(out)
+    }
+
+    pub fn delete_medication_intake(&self, id: &str) -> CoreResult<()> {
+        let affected = self
+            .conn
+            .execute("DELETE FROM medication_intakes WHERE id = ?1", [id])?;
+        if affected == 0 {
+            return Err(CoreError::not_found("err.not_found.intake", id));
+        }
+        Ok(())
+    }
+
+    /// Build the ordered list of scheduled doses for a given date (`YYYY-MM-DD`),
+    /// pairing each slot with its recorded intake if already logged.
+    pub fn get_daily_dose_schedule(&self, date: &str) -> CoreResult<Vec<ScheduledDoseItem>> {
+        let active_meds = self.list_medications(true)?;
+        let day_intakes = self.list_medication_intakes(&DateRangeFilter {
+            from: Some(date.to_string()),
+            to: Some(date.to_string()),
+        })?;
+
+        let mut schedule = Vec::new();
+        for med in active_meds {
+            if !med.reminder_enabled || med.reminder_times.is_empty() {
+                continue;
+            }
+            for time in &med.reminder_times {
+                let matched_intake = day_intakes
+                    .iter()
+                    .find(|i| {
+                        i.medication_id == med.id
+                            && i.scheduled_time.as_deref() == Some(time.as_str())
+                    })
+                    .cloned();
+
+                schedule.push(ScheduledDoseItem {
+                    medication_id: med.id.clone(),
+                    medication_name: med.name.clone(),
+                    dosage: med.dosage.clone(),
+                    category: med.category,
+                    scheduled_date: date.to_string(),
+                    scheduled_time: time.clone(),
+                    intake: matched_intake,
+                });
+            }
+        }
+
+        schedule.sort_by(|a, b| {
+            a.scheduled_time
+                .cmp(&b.scheduled_time)
+                .then_with(|| a.medication_name.cmp(&b.medication_name))
+        });
+        Ok(schedule)
+    }
 }
 
 fn clean_opt_date(date: &Option<String>) -> Option<String> {
@@ -101,6 +287,7 @@ fn clean_opt_date(date: &Option<String>) -> Option<String> {
 }
 
 fn build_medication(id: String, input: &NewMedication) -> Medication {
+    let reminder_times = normalize_reminder_times(&input.reminder_times);
     Medication {
         id,
         name: input.name.trim().to_string(),
@@ -111,11 +298,18 @@ fn build_medication(id: String, input: &NewMedication) -> Medication {
         started_at: clean_opt_date(&input.started_at),
         changed_at: clean_opt_date(&input.changed_at),
         notes: input.notes.trim().to_string(),
+        reminder_enabled: input.reminder_enabled && !reminder_times.is_empty(),
+        reminder_times,
     }
 }
 
 fn map_medication_row(row: &Row<'_>) -> rusqlite::Result<Medication> {
     let category_str: String = row.get(4)?;
+    let reminder_enabled_int: i32 = row.get(9)?;
+    let reminder_times_json: String = row.get(10)?;
+    let reminder_times: Vec<String> =
+        serde_json::from_str(&reminder_times_json).unwrap_or_default();
+
     Ok(Medication {
         id: row.get(0)?,
         name: row.get(1)?,
@@ -125,6 +319,23 @@ fn map_medication_row(row: &Row<'_>) -> rusqlite::Result<Medication> {
         active: row.get::<_, i32>(5)? != 0,
         started_at: row.get(6)?,
         changed_at: row.get(7)?,
+        notes: row.get(8)?,
+        reminder_enabled: reminder_enabled_int != 0,
+        reminder_times,
+    })
+}
+
+fn map_intake_row(row: &Row<'_>) -> rusqlite::Result<MedicationIntake> {
+    let status_str: String = row.get(6)?;
+    Ok(MedicationIntake {
+        id: row.get(0)?,
+        medication_id: row.get(1)?,
+        medication_name: row.get(2)?,
+        dosage: row.get(3)?,
+        scheduled_date: row.get(4)?,
+        scheduled_time: row.get(5)?,
+        status: IntakeStatus::from_db(&status_str),
+        taken_at: row.get(7)?,
         notes: row.get(8)?,
     })
 }

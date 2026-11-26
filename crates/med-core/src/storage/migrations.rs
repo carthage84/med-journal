@@ -82,6 +82,29 @@ CREATE TABLE IF NOT EXISTS app_settings (
 );
 "#;
 
+const SCHEMA_V2: &str = r#"
+ALTER TABLE medications ADD COLUMN reminder_enabled INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE medications ADD COLUMN reminder_times_json TEXT NOT NULL DEFAULT '[]';
+
+CREATE TABLE IF NOT EXISTS medication_intakes (
+    id TEXT PRIMARY KEY,
+    medication_id TEXT NOT NULL,
+    medication_name TEXT NOT NULL,
+    dosage TEXT NOT NULL,
+    scheduled_date TEXT NOT NULL,
+    scheduled_time TEXT,
+    status TEXT NOT NULL DEFAULT 'taken',
+    taken_at TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_intake_date_time
+    ON medication_intakes (scheduled_date DESC, taken_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_intake_med_date
+    ON medication_intakes (medication_id, scheduled_date);
+"#;
+
 pub fn run_migrations(conn: &Connection) -> CoreResult<()> {
     conn.execute_batch("PRAGMA foreign_keys = ON;")?;
     conn.execute_batch(SCHEMA_V1)?;
@@ -95,6 +118,20 @@ pub fn run_migrations(conn: &Connection) -> CoreResult<()> {
         let now = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string();
         conn.execute(
             "INSERT INTO schema_migrations (version, applied_at) VALUES (1, ?1)",
+            [now],
+        )?;
+    }
+
+    let v2_applied: i64 = conn.query_row(
+        "SELECT COUNT(1) FROM schema_migrations WHERE version = 2",
+        [],
+        |row| row.get(0),
+    )?;
+    if v2_applied == 0 {
+        conn.execute_batch(SCHEMA_V2)?;
+        let now = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string();
+        conn.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (2, ?1)",
             [now],
         )?;
     }

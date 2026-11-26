@@ -1,8 +1,8 @@
 use crate::error::{CoreError, CoreResult};
 use crate::export::ExportOptions;
 use crate::models::{
-    AppSettings, BloodPressureEntry, DailyLogEntry, Medication, NewBloodPressureEntry,
-    NewMedication, NewSeizureEntry, SeizureEntry,
+    AppSettings, BloodPressureEntry, DailyLogEntry, Medication, MedicationIntake,
+    NewBloodPressureEntry, NewMedication, NewMedicationIntake, NewSeizureEntry, SeizureEntry,
 };
 use crate::storage::Database;
 use serde::{Deserialize, Serialize};
@@ -15,6 +15,8 @@ pub struct BackupBundle {
     pub exported_at: String,
     pub settings: Option<AppSettings>,
     pub medications: Vec<Medication>,
+    #[serde(default)]
+    pub medication_intakes: Vec<MedicationIntake>,
     pub blood_pressure: Vec<BloodPressureEntry>,
     pub seizures: Vec<SeizureEntry>,
     pub daily_logs: Vec<DailyLogEntry>,
@@ -26,6 +28,7 @@ pub struct ImportSummary {
     pub seizures_imported: usize,
     pub daily_logs_imported: usize,
     pub medications_imported: usize,
+    pub medication_intakes_imported: usize,
     pub settings_restored: bool,
 }
 
@@ -38,6 +41,11 @@ impl Database {
             settings: Some(self.get_settings()?),
             medications: if options.include_medications {
                 self.list_medications(false)?
+            } else {
+                Vec::new()
+            },
+            medication_intakes: if options.include_medications {
+                self.list_medication_intakes(&filter)?
             } else {
                 Vec::new()
             },
@@ -128,6 +136,19 @@ impl Database {
                 started_at: med.started_at.clone(),
                 changed_at: med.changed_at.clone(),
                 notes: med.notes.clone(),
+                reminder_enabled: med.reminder_enabled,
+                reminder_times: med.reminder_times.clone(),
+            }
+            .validate()?;
+        }
+        for intake in &bundle.medication_intakes {
+            NewMedicationIntake {
+                medication_id: intake.medication_id.clone(),
+                scheduled_date: intake.scheduled_date.clone(),
+                scheduled_time: intake.scheduled_time.clone(),
+                status: intake.status,
+                taken_at: intake.taken_at.clone(),
+                notes: intake.notes.clone(),
             }
             .validate()?;
         }
@@ -151,6 +172,10 @@ impl Database {
             for med in &bundle.medications {
                 self.upsert_medication(med)?;
                 summary.medications_imported += 1;
+            }
+            for intake in &bundle.medication_intakes {
+                self.upsert_medication_intake(intake)?;
+                summary.medication_intakes_imported += 1;
             }
             if restore_settings
                 && let Some(settings) = &bundle.settings

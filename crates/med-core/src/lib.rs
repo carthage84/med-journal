@@ -142,15 +142,39 @@ mod tests {
             .create_medication(&NewMedication {
                 name: "Levetiracetam".into(),
                 dosage: "500 mg".into(),
-                schedule: "2x daily".into(),
+                schedule: "2x daily (12h)".into(),
                 category: MedicationCategory::Epilepsy,
                 active: true,
                 started_at: Some("2025-05-01".into()),
                 changed_at: None,
                 notes: String::new(),
+                reminder_enabled: true,
+                reminder_times: vec!["20:00".into(), "08:00".into()],
             })
             .unwrap();
         assert_eq!(med.category, MedicationCategory::Epilepsy);
+        assert_eq!(med.reminder_times, vec!["08:00", "20:00"]);
+
+        let schedule = db.get_daily_dose_schedule("2026-11-26").unwrap();
+        assert_eq!(schedule.len(), 2);
+        assert_eq!(schedule[0].scheduled_time, "08:00");
+        assert!(schedule[0].intake.is_none());
+
+        let intake = db
+            .record_medication_intake(&NewMedicationIntake {
+                medication_id: med.id.clone(),
+                scheduled_date: "2026-11-26".into(),
+                scheduled_time: Some("08:00".into()),
+                status: IntakeStatus::Taken,
+                taken_at: "2026-11-26T08:03:15".into(),
+                notes: String::new(),
+            })
+            .unwrap();
+        assert_eq!(intake.taken_at, "2026-11-26T08:03:15");
+
+        let updated_schedule = db.get_daily_dose_schedule("2026-11-26").unwrap();
+        assert!(updated_schedule[0].intake.is_some());
+        assert!(updated_schedule[1].intake.is_none());
 
         let settings = db
             .save_settings(&AppSettings {
@@ -183,15 +207,27 @@ mod tests {
             ..AppSettings::default()
         })
         .unwrap();
-        db.create_medication(&NewMedication {
-            name: "Lamotrigine".into(),
-            dosage: "100 mg".into(),
-            schedule: "morning & evening".into(),
-            category: MedicationCategory::Epilepsy,
-            active: true,
-            started_at: Some("2026-01-10".into()),
-            changed_at: None,
-            notes: "Well tolerated".into(),
+        let med = db
+            .create_medication(&NewMedication {
+                name: "Lamotrigine".into(),
+                dosage: "100 mg".into(),
+                schedule: "morning & evening".into(),
+                category: MedicationCategory::Epilepsy,
+                active: true,
+                started_at: Some("2026-01-10".into()),
+                changed_at: None,
+                notes: "Well tolerated".into(),
+                reminder_enabled: true,
+                reminder_times: vec!["08:00".into(), "20:00".into()],
+            })
+            .unwrap();
+        db.record_medication_intake(&NewMedicationIntake {
+            medication_id: med.id,
+            scheduled_date: "2026-11-25".into(),
+            scheduled_time: Some("08:00".into()),
+            status: IntakeStatus::Taken,
+            taken_at: "2026-11-25T08:02:10".into(),
+            notes: String::new(),
         })
         .unwrap();
         db.create_blood_pressure(&NewBloodPressureEntry {
@@ -278,6 +314,12 @@ mod tests {
             .unwrap();
         assert!(daily_csv_pl.contains("Faza lutealna"));
 
+        let intakes_csv_pl = db
+            .export_medication_intakes_csv(&opts_pl.date_filter(), Locale::Pl)
+            .unwrap();
+        assert!(intakes_csv_pl.contains("Lamotrigine"));
+        assert!(intakes_csv_pl.contains("Przyjęto"));
+
         // JSON backup + restore
         let json = db.export_json(&opts_en).unwrap();
         let mut restored = Database::open_in_memory().unwrap();
@@ -286,6 +328,7 @@ mod tests {
         assert_eq!(summary.seizures_imported, 1);
         assert_eq!(summary.daily_logs_imported, 1);
         assert_eq!(summary.medications_imported, 1);
+        assert_eq!(summary.medication_intakes_imported, 1);
         assert!(summary.settings_restored);
 
         // PDF generation in both locales (add extra readings to exercise all vector charts)

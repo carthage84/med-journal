@@ -2,7 +2,9 @@ use crate::error::{CoreError, CoreResult};
 use crate::export::ExportOptions;
 use crate::export::pdf_charts;
 use crate::i18n::{Locale, format_duration, t, tf, translate_tag};
-use crate::models::{BloodPressureEntry, DailyLogEntry, Medication, SeizureEntry};
+use crate::models::{
+    BloodPressureEntry, DailyLogEntry, IntakeStatus, Medication, MedicationIntake, SeizureEntry,
+};
 use crate::storage::Database;
 use crate::storage::stats::{compute_bp_stats, compute_seizure_stats};
 use chrono::Local;
@@ -385,6 +387,11 @@ impl Database {
         } else {
             Vec::new()
         };
+        let intakes = if options.include_medications {
+            self.list_medication_intakes(&filter)?
+        } else {
+            Vec::new()
+        };
         let bp_entries = if options.include_blood_pressure {
             self.list_blood_pressure(&filter)?
         } else {
@@ -468,7 +475,7 @@ impl Database {
         layout.y += 12.0;
 
         if options.include_medications {
-            render_medications_section(&mut layout, &meds);
+            render_medications_section(&mut layout, &meds, &intakes);
         }
         if options.include_blood_pressure {
             render_bp_section(&mut layout, &bp_entries);
@@ -484,7 +491,11 @@ impl Database {
     }
 }
 
-fn render_medications_section(layout: &mut ReportLayout, meds: &[Medication]) {
+fn render_medications_section(
+    layout: &mut ReportLayout,
+    meds: &[Medication],
+    intakes: &[MedicationIntake],
+) {
     let locale = layout.locale;
     layout.add_section_heading(&t(locale, "pdf.sec.meds"));
     if meds.is_empty() {
@@ -530,6 +541,10 @@ fn render_medications_section(layout: &mut ReportLayout, meds: &[Medication]) {
         if !med.schedule.is_empty() {
             details.push(tf(locale, "pdf.meds.schedule", &[("value", &med.schedule)]));
         }
+        if med.reminder_enabled && !med.reminder_times.is_empty() {
+            let joined = med.reminder_times.join(", ");
+            details.push(tf(locale, "pdf.meds.reminders", &[("value", &joined)]));
+        }
         if let Some(start) = &med.started_at {
             details.push(tf(locale, "pdf.meds.from", &[("value", start)]));
         }
@@ -553,6 +568,72 @@ fn render_medications_section(layout: &mut ReportLayout, meds: &[Medication]) {
             );
         }
         layout.y += 3.0;
+    }
+
+    if !intakes.is_empty() {
+        let taken_count = intakes
+            .iter()
+            .filter(|i| i.status == IntakeStatus::Taken)
+            .count();
+        let skipped_count = intakes.len() - taken_count;
+        layout.y += 4.0;
+        layout.add_wrapped_lines(
+            MARGIN_X,
+            95,
+            TextStyle {
+                size: 8.6,
+                bold: true,
+                color: (31, 41, 55),
+                line_height: 12.0,
+            },
+            &tf(
+                locale,
+                "pdf.intakes.heading",
+                &[
+                    ("count", &intakes.len().to_string()),
+                    ("taken", &taken_count.to_string()),
+                    ("skipped", &skipped_count.to_string()),
+                ],
+            ),
+        );
+
+        let ad_hoc_lbl = t(locale, "pdf.intakes.ad_hoc");
+        for intake in intakes.iter().take(40) {
+            layout.ensure_space(16.0);
+            let slot = intake.scheduled_time.as_deref().unwrap_or(&ad_hoc_lbl);
+            let exact = intake.taken_at.replace('T', " ");
+            let line = format!(
+                "{} ({})  |  {} {}  |  {} @ {}{}",
+                intake.scheduled_date,
+                slot,
+                intake.medication_name,
+                intake.dosage,
+                intake.status.label(locale),
+                exact,
+                if intake.notes.is_empty() {
+                    String::new()
+                } else {
+                    format!("  — {}", intake.notes)
+                }
+            );
+            let color = if intake.status == IntakeStatus::Skipped {
+                (185, 28, 28)
+            } else {
+                (55, 65, 81)
+            };
+            layout.add_wrapped_lines(
+                MARGIN_X + 6.0,
+                94,
+                TextStyle {
+                    size: 8.0,
+                    bold: false,
+                    color,
+                    line_height: 11.0,
+                },
+                &line,
+            );
+        }
+        layout.y += 4.0;
     }
 }
 

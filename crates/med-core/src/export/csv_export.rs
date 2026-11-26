@@ -161,6 +161,38 @@ impl Database {
 
         finish_csv(wtr)
     }
+
+    pub fn export_medication_intakes_csv(
+        &self,
+        filter: &DateRangeFilter,
+        locale: Locale,
+    ) -> CoreResult<String> {
+        let entries = self.list_medication_intakes(filter)?;
+        let mut wtr = csv::Writer::from_writer(Vec::new());
+        wtr.write_record([
+            t(locale, "csv.intake.scheduled_date"),
+            t(locale, "csv.intake.scheduled_time"),
+            t(locale, "csv.intake.medication"),
+            t(locale, "csv.intake.dosage"),
+            t(locale, "csv.intake.status"),
+            t(locale, "csv.intake.taken_at"),
+            t(locale, "csv.intake.notes"),
+        ])?;
+
+        for e in entries {
+            wtr.write_record([
+                e.scheduled_date,
+                e.scheduled_time.unwrap_or_default(),
+                e.medication_name,
+                e.dosage,
+                e.status.label(locale),
+                e.taken_at,
+                e.notes,
+            ])?;
+        }
+
+        finish_csv(wtr)
+    }
 }
 
 fn join_tags(locale: Locale, ns: &str, items: &[String], sep: &str) -> String {
