@@ -1,6 +1,6 @@
 use crate::state::AppState;
 use chrono::Local;
-use med_core::{AppSettings, DashboardSummary};
+use med_core::{AppSettings, DashboardSummary, Locale};
 use tauri::State;
 
 #[tauri::command]
@@ -12,8 +12,18 @@ pub fn get_settings(state: State<'_, AppState>) -> Result<AppSettings, String> {
 pub fn save_settings(
     state: State<'_, AppState>,
     settings: AppSettings,
+    resolved_locale: Option<Locale>,
 ) -> Result<AppSettings, String> {
-    state.with_db(|db| db.save_settings(&settings))
+    let saved = state.with_db(|db| db.save_settings(&settings))?;
+    if let Some(locale) = resolved_locale {
+        state.set_locale(locale);
+    }
+    Ok(saved)
+}
+
+#[tauri::command]
+pub fn set_active_locale(state: State<'_, AppState>, locale: Locale) {
+    state.set_locale(locale);
 }
 
 #[tauri::command]

@@ -13,7 +13,7 @@ pub fn run() {
             let data_dir = app
                 .path()
                 .app_local_data_dir()
-                .map_err(|e| format!("Brak dostępu do katalogu danych aplikacji: {e}"))?;
+                .map_err(|e| format!("Cannot access app local data directory: {e}"))?;
             let exports_dir = app
                 .path()
                 .app_cache_dir()
@@ -44,6 +44,7 @@ pub fn run() {
             commands::medication::delete_medication,
             commands::settings::get_settings,
             commands::settings::save_settings,
+            commands::settings::set_active_locale,
             commands::settings::get_dashboard_summary,
             commands::export::export_pdf_report,
             commands::export::export_csv_dataset,

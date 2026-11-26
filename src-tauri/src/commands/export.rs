@@ -1,5 +1,6 @@
 use crate::state::AppState;
 use chrono::Local;
+use med_core::i18n::{Locale, tf};
 use med_core::{DateRangeFilter, ExportOptions, ImportSummary};
 use serde::Serialize;
 use std::path::PathBuf;
@@ -16,12 +17,14 @@ pub struct ExportFileResult {
 #[tauri::command]
 pub fn export_pdf_report(
     state: State<'_, AppState>,
-    options: ExportOptions,
+    mut options: ExportOptions,
+    locale: Option<Locale>,
     target_path: Option<String>,
 ) -> Result<ExportFileResult, String> {
+    options.locale = locale.unwrap_or_else(|| state.active_locale());
     let bytes = state.with_db(|db| db.export_pdf(&options))?;
     let stamp = Local::now().format("%Y%m%d_%H%M");
-    let filename = format!("med-journal-raport-{stamp}.pdf");
+    let filename = format!("med-journal-report-{stamp}.pdf");
     write_export(&state, target_path, &filename, "application/pdf", &bytes)
 }
 
@@ -30,23 +33,31 @@ pub fn export_csv_dataset(
     state: State<'_, AppState>,
     dataset: String,
     filter: Option<DateRangeFilter>,
+    locale: Option<Locale>,
     target_path: Option<String>,
 ) -> Result<ExportFileResult, String> {
     let filter = filter.unwrap_or_default();
+    let active_locale = locale.unwrap_or_else(|| state.active_locale());
     let (prefix, csv_text) = match dataset.as_str() {
         "blood_pressure" => (
-            "cisnienie",
-            state.with_db(|db| db.export_blood_pressure_csv(&filter))?,
+            "blood-pressure",
+            state.with_db(|db| db.export_blood_pressure_csv(&filter, active_locale))?,
         ),
         "seizures" => (
-            "napady",
-            state.with_db(|db| db.export_seizures_csv(&filter))?,
+            "seizures",
+            state.with_db(|db| db.export_seizures_csv(&filter, active_locale))?,
         ),
         "daily_logs" => (
-            "dziennik",
-            state.with_db(|db| db.export_daily_logs_csv(&filter))?,
+            "daily-log",
+            state.with_db(|db| db.export_daily_logs_csv(&filter, active_locale))?,
         ),
-        _ => return Err(format!("Nieznany zbiór danych do eksportu CSV: {dataset}")),
+        _ => {
+            return Err(tf(
+                active_locale,
+                "err.export.unknown_dataset",
+                &[("dataset", &dataset)],
+            ));
+        }
     };
     let stamp = Local::now().format("%Y%m%d_%H%M");
     let filename = format!("med-journal-{prefix}-{stamp}.csv");
@@ -67,7 +78,7 @@ pub fn export_json_backup(
 ) -> Result<ExportFileResult, String> {
     let json = state.with_db(|db| db.export_json(&options))?;
     let stamp = Local::now().format("%Y%m%d_%H%M");
-    let filename = format!("med-journal-kopia-{stamp}.json");
+    let filename = format!("med-journal-backup-{stamp}.json");
     write_export(
         &state,
         target_path,
@@ -83,8 +94,11 @@ pub fn import_json_backup_file(
     path: String,
     restore_settings: bool,
 ) -> Result<ImportSummary, String> {
-    let content = std::fs::read_to_string(&path)
-        .map_err(|e| format!("Nie można odczytać pliku kopii zapasowej: {e}"))?;
+    let locale = state.active_locale();
+    let content = std::fs::read_to_string(&path).map_err(|e| {
+        let msg = e.to_string();
+        tf(locale, "err.io.read_backup", &[("msg", &msg)])
+    })?;
     state.with_db(|db| db.import_json(&content, restore_settings))
 }
 
@@ -104,16 +118,21 @@ fn write_export(
     mime_type: &str,
     bytes: &[u8],
 ) -> Result<ExportFileResult, String> {
+    let locale = state.active_locale();
     let dest = match target_path.filter(|p| !p.trim().is_empty()) {
         Some(custom) => PathBuf::from(custom),
         None => state.default_export_path(filename),
     };
     if let Some(parent) = dest.parent() {
-        std::fs::create_dir_all(parent)
-            .map_err(|e| format!("Nie można utworzyć katalogu docelowego: {e}"))?;
+        std::fs::create_dir_all(parent).map_err(|e| {
+            let msg = e.to_string();
+            tf(locale, "err.io.create_dir", &[("msg", &msg)])
+        })?;
     }
-    std::fs::write(&dest, bytes)
-        .map_err(|e| format!("Nie można zapisać wyeksportowanego pliku: {e}"))?;
+    std::fs::write(&dest, bytes).map_err(|e| {
+        let msg = e.to_string();
+        tf(locale, "err.io.write_export", &[("msg", &msg)])
+    })?;
 
     Ok(ExportFileResult {
         saved_path: dest.to_string_lossy().to_string(),
