@@ -32,8 +32,9 @@ export function getStoredLanguagePreference(): LanguagePreference {
 }
 
 const initialPref = getStoredLanguagePreference();
+const initialLocale = resolveLocale(initialPref);
 let preference = $state<LanguagePreference>(initialPref);
-let activeLocale = $state<Locale>(resolveLocale(initialPref));
+let activeLocale = $state<Locale>(initialLocale);
 
 function syncDocumentLang(locale: Locale) {
   if (typeof document !== 'undefined') {
@@ -41,7 +42,7 @@ function syncDocumentLang(locale: Locale) {
   }
 }
 
-syncDocumentLang(activeLocale);
+syncDocumentLang(initialLocale);
 
 export function getLanguagePreference(): LanguagePreference {
   return preference;
