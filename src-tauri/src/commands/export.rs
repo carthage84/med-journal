@@ -1,0 +1,127 @@
+use crate::state::AppState;
+use chrono::Local;
+use med_core::{DateRangeFilter, ExportOptions, ImportSummary};
+use serde::Serialize;
+use std::path::PathBuf;
+use tauri::State;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ExportFileResult {
+    pub saved_path: String,
+    pub filename: String,
+    pub mime_type: String,
+    pub size_bytes: usize,
+}
+
+#[tauri::command]
+pub fn export_pdf_report(
+    state: State<'_, AppState>,
+    options: ExportOptions,
+    target_path: Option<String>,
+) -> Result<ExportFileResult, String> {
+    let bytes = state.with_db(|db| db.export_pdf(&options))?;
+    let stamp = Local::now().format("%Y%m%d_%H%M");
+    let filename = format!("med-journal-raport-{stamp}.pdf");
+    write_export(&state, target_path, &filename, "application/pdf", &bytes)
+}
+
+#[tauri::command]
+pub fn export_csv_dataset(
+    state: State<'_, AppState>,
+    dataset: String,
+    filter: Option<DateRangeFilter>,
+    target_path: Option<String>,
+) -> Result<ExportFileResult, String> {
+    let filter = filter.unwrap_or_default();
+    let (prefix, csv_text) = match dataset.as_str() {
+        "blood_pressure" => (
+            "cisnienie",
+            state.with_db(|db| db.export_blood_pressure_csv(&filter))?,
+        ),
+        "seizures" => (
+            "napady",
+            state.with_db(|db| db.export_seizures_csv(&filter))?,
+        ),
+        "daily_logs" => (
+            "dziennik",
+            state.with_db(|db| db.export_daily_logs_csv(&filter))?,
+        ),
+        _ => return Err(format!("Nieznany zbiór danych do eksportu CSV: {dataset}")),
+    };
+    let stamp = Local::now().format("%Y%m%d_%H%M");
+    let filename = format!("med-journal-{prefix}-{stamp}.csv");
+    write_export(
+        &state,
+        target_path,
+        &filename,
+        "text/csv;charset=utf-8",
+        csv_text.as_bytes(),
+    )
+}
+
+#[tauri::command]
+pub fn export_json_backup(
+    state: State<'_, AppState>,
+    options: ExportOptions,
+    target_path: Option<String>,
+) -> Result<ExportFileResult, String> {
+    let json = state.with_db(|db| db.export_json(&options))?;
+    let stamp = Local::now().format("%Y%m%d_%H%M");
+    let filename = format!("med-journal-kopia-{stamp}.json");
+    write_export(
+        &state,
+        target_path,
+        &filename,
+        "application/json",
+        json.as_bytes(),
+    )
+}
+
+#[tauri::command]
+pub fn import_json_backup_file(
+    state: State<'_, AppState>,
+    path: String,
+    restore_settings: bool,
+) -> Result<ImportSummary, String> {
+    let content = std::fs::read_to_string(&path)
+        .map_err(|e| format!("Nie można odczytać pliku kopii zapasowej: {e}"))?;
+    state.with_db(|db| db.import_json(&content, restore_settings))
+}
+
+#[tauri::command]
+pub fn import_json_backup_text(
+    state: State<'_, AppState>,
+    content: String,
+    restore_settings: bool,
+) -> Result<ImportSummary, String> {
+    state.with_db(|db| db.import_json(&content, restore_settings))
+}
+
+fn write_export(
+    state: &AppState,
+    target_path: Option<String>,
+    filename: &str,
+    mime_type: &str,
+    bytes: &[u8],
+) -> Result<ExportFileResult, String> {
+    let dest = match target_path.filter(|p| !p.trim().is_empty()) {
+        Some(custom) => PathBuf::from(custom),
+        None => state.default_export_path(filename),
+    };
+    if let Some(parent) = dest.parent() {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("Nie można utworzyć katalogu docelowego: {e}"))?;
+    }
+    std::fs::write(&dest, bytes)
+        .map_err(|e| format!("Nie można zapisać wyeksportowanego pliku: {e}"))?;
+
+    Ok(ExportFileResult {
+        saved_path: dest.to_string_lossy().to_string(),
+        filename: dest
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| filename.to_string()),
+        mime_type: mime_type.to_string(),
+        size_bytes: bytes.len(),
+    })
+}

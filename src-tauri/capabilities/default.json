@@ -7,9 +7,9 @@
     "core:default",
     "dialog:default",
     "fs:default",
-    "fs:allow-app-local-data-read",
-    "fs:allow-app-local-data-write",
-    "fs:allow-cache-read",
-    "fs:allow-cache-write"
+    "fs:allow-applocaldata-read",
+    "fs:allow-applocaldata-write",
+    "fs:allow-appcache-read",
+    "fs:allow-appcache-write"
   ]
 }
