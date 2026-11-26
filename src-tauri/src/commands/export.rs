@@ -14,6 +14,17 @@ pub struct ExportFileResult {
     pub size_bytes: usize,
 }
 
+fn date_range_slug(from: Option<&str>, to: Option<&str>) -> String {
+    let f = from.map(str::trim).filter(|s| !s.is_empty());
+    let t = to.map(str::trim).filter(|s| !s.is_empty());
+    match (f, t) {
+        (Some(a), Some(b)) => format!("{a}_{b}"),
+        (Some(a), None) => format!("from-{a}"),
+        (None, Some(b)) => format!("until-{b}"),
+        (None, None) => format!("all_{}", Local::now().format("%Y-%m-%d")),
+    }
+}
+
 #[tauri::command]
 pub fn export_pdf_report(
     state: State<'_, AppState>,
@@ -23,8 +34,8 @@ pub fn export_pdf_report(
 ) -> Result<ExportFileResult, String> {
     options.locale = locale.unwrap_or_else(|| state.active_locale());
     let bytes = state.with_db(|db| db.export_pdf(&options))?;
-    let stamp = Local::now().format("%Y%m%d_%H%M");
-    let filename = format!("med-journal-report-{stamp}.pdf");
+    let slug = date_range_slug(options.from.as_deref(), options.to.as_deref());
+    let filename = format!("med-journal-report_{slug}.pdf");
     write_export(&state, target_path, &filename, "application/pdf", &bytes)
 }
 
@@ -63,8 +74,8 @@ pub fn export_csv_dataset(
             ));
         }
     };
-    let stamp = Local::now().format("%Y%m%d_%H%M");
-    let filename = format!("med-journal-{prefix}-{stamp}.csv");
+    let slug = date_range_slug(filter.from.as_deref(), filter.to.as_deref());
+    let filename = format!("med-journal-{prefix}_{slug}.csv");
     write_export(
         &state,
         target_path,
@@ -81,8 +92,8 @@ pub fn export_json_backup(
     target_path: Option<String>,
 ) -> Result<ExportFileResult, String> {
     let json = state.with_db(|db| db.export_json(&options))?;
-    let stamp = Local::now().format("%Y%m%d_%H%M");
-    let filename = format!("med-journal-backup-{stamp}.json");
+    let stamp = Local::now().format("%Y-%m-%d_%H-%M");
+    let filename = format!("med-journal-backup_{stamp}.json");
     write_export(
         &state,
         target_path,

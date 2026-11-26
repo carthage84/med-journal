@@ -37,7 +37,7 @@ pub(super) fn render_bp_charts(layout: &mut ReportLayout, entries: &[BloodPressu
     layout.add_text(MARGIN_X + 286.0, leg_y, 7.6, false, (55, 65, 81), t(locale, "pdf.chart.bp_legend_sys"));
     layout.add_rect(MARGIN_X + 318.0, leg_y - 6.0, 8.0, 6.0, (29, 78, 216));
     layout.add_text(MARGIN_X + 329.0, leg_y, 7.6, false, (55, 65, 81), t(locale, "pdf.chart.bp_legend_dia"));
-    layout.add_rect(MARGIN_X + 360.0, leg_y - 6.0, 8.0, 6.0, (107, 114, 128));
+    layout.add_rect(MARGIN_X + 360.0, leg_y - 6.0, 8.0, 6.0, (147, 51, 234));
     layout.add_text(MARGIN_X + 371.0, leg_y, 7.6, false, (55, 65, 81), t(locale, "pdf.chart.bp_legend_hr"));
 
     let box_x = MARGIN_X;
@@ -138,13 +138,16 @@ pub(super) fn render_bp_charts(layout: &mut ReportLayout, entries: &[BloodPressu
         .filter_map(|(i, e)| e.avg_pulse.map(|hr| (x_at(i, len), y_at(f32::from(hr)))))
         .collect();
 
+    let dot_r = if len > 25 { 1.6 } else { 2.2 };
     if hr_pts.len() >= 2 {
-        layout.add_polyline(&hr_pts, 0.9, (120, 130, 140), Some(vec![2.0, 2.0]));
+        layout.add_polyline(&hr_pts, 1.35, (147, 51, 234), Some(vec![4.0, 2.5]));
+    }
+    for &(x, y) in &hr_pts {
+        layout.add_circle(x, y, dot_r * 0.9, (147, 51, 234));
     }
     layout.add_polyline(&sys_pts, 1.5, (13, 122, 114), None);
     layout.add_polyline(&dia_pts, 1.5, (29, 78, 216), None);
 
-    let dot_r = if len > 25 { 1.6 } else { 2.2 };
     for &(x, y) in &sys_pts {
         layout.add_circle(x, y, dot_r, (13, 122, 114));
     }

@@ -43,6 +43,9 @@
   --info-soft-light: #dbeafe;
   --info-soft-dark: #172742;
 
+  --pulse-light: #9333ea;
+  --pulse-dark: #e879f9;
+
   /* Resolved semantic tokens (fallback before @supports light-dark) */
   --bg: var(--bg-light);
   --surface: var(--surface-light);
@@ -62,6 +65,7 @@
   --ok-soft: var(--ok-soft-light);
   --info: var(--info-light);
   --info-soft: var(--info-soft-light);
+  --pulse: var(--pulse-light);
 
   --scrollbar-track: #e6ecee;
   --scrollbar-thumb: #7b8b94;
@@ -92,6 +96,7 @@
     --ok-soft: var(--ok-soft-dark);
     --info: var(--info-dark);
     --info-soft: var(--info-soft-dark);
+    --pulse: var(--pulse-dark);
     --scrollbar-track: #182026;
     --scrollbar-thumb: #607280;
   }
@@ -115,6 +120,7 @@
     --ok-soft: light-dark(var(--ok-soft-light), var(--ok-soft-dark));
     --info: light-dark(var(--info-light), var(--info-dark));
     --info-soft: light-dark(var(--info-soft-light), var(--info-soft-dark));
+    --pulse: light-dark(var(--pulse-light), var(--pulse-dark));
     --scrollbar-track: light-dark(#e6ecee, #182026);
     --scrollbar-thumb: light-dark(#7b8b94, #607280);
   }

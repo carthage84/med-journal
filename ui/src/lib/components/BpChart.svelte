@@ -211,9 +211,9 @@
       {#if showPulse && !compact && pulsePoints}
         <polyline
           fill="none"
-          stroke="var(--text-muted)"
-          stroke-dasharray="3 3"
-          stroke-width="1.5"
+          stroke="var(--pulse)"
+          stroke-dasharray="5 3"
+          stroke-width="2"
           points={pulsePoints}
         />
       {/if}
@@ -235,6 +235,14 @@
             stroke="var(--brand)"
             stroke-opacity="0.3"
             stroke-width="1"
+          />
+        {/if}
+        {#if showPulse && !compact && e.avg_pulse !== null}
+          <circle
+            cx={cx}
+            cy={yAt(e.avg_pulse)}
+            r={isSelected ? 4.4 : 2.9}
+            fill="var(--pulse)"
           />
         {/if}
         <circle
@@ -378,7 +386,7 @@
   }
 
   .dot.hr {
-    background: var(--text-muted);
+    background: var(--pulse);
   }
 
   .chip-sm {

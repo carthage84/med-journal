@@ -3,7 +3,8 @@ use crate::export::ExportOptions;
 use crate::export::pdf_charts;
 use crate::i18n::{Locale, format_duration, t, tf, translate_tag};
 use crate::models::{
-    BloodPressureEntry, DailyLogEntry, IntakeStatus, Medication, MedicationIntake, SeizureEntry,
+    BloodPressureEntry, DailyLogEntry, IntakeStatus, Medication, MedicationIntake,
+    MedicationRelation, SeizureEntry,
 };
 use crate::storage::Database;
 use crate::storage::stats::{compute_bp_stats, compute_seizure_stats};
@@ -727,62 +728,67 @@ fn render_bp_section(layout: &mut ReportLayout, entries: &[BloodPressureEntry]) 
     let draw_table_header = |l: &mut ReportLayout| {
         l.add_rect(MARGIN_X, l.y - 10.0, CONTENT_W, 15.0, (243, 244, 246));
         let y = l.y;
-        l.add_text(MARGIN_X + 3.0, y, 8.0, true, (31, 41, 55), col_dt.clone());
+        l.add_text(MARGIN_X + 3.0, y, 7.8, true, (31, 41, 55), col_dt.clone());
         l.add_text(
-            MARGIN_X + 92.0,
+            MARGIN_X + 82.0,
             y,
-            8.0,
+            7.8,
             true,
             (31, 41, 55),
             col_period.clone(),
         );
-        l.add_text(MARGIN_X + 144.0, y, 8.0, true, (31, 41, 55), col_bp.clone());
-        l.add_text(MARGIN_X + 202.0, y, 8.0, true, (31, 41, 55), col_hr.clone());
+        l.add_text(MARGIN_X + 132.0, y, 7.8, true, (31, 41, 55), col_bp.clone());
+        l.add_text(MARGIN_X + 180.0, y, 7.8, true, (31, 41, 55), col_hr.clone());
         l.add_text(
-            MARGIN_X + 240.0,
+            MARGIN_X + 212.0,
             y,
-            8.0,
+            7.8,
             true,
             (31, 41, 55),
             col_eval.clone(),
         );
         l.add_text(
-            MARGIN_X + 372.0,
+            MARGIN_X + 354.0,
             y,
-            8.0,
+            7.8,
             true,
             (31, 41, 55),
             col_ctx.clone(),
         );
-        l.y += 14.0;
+        l.y += 16.0;
     };
 
-    layout.ensure_space(32.0);
+    layout.ensure_space(36.0);
     draw_table_header(layout);
 
     for e in entries {
-        if layout.y + 24.0 > PAGE_H - MARGIN_BOTTOM {
-            layout.pages.push(Vec::new());
-            layout.y = MARGIN_TOP;
-            draw_table_header(layout);
-        }
-
         let dt_short = e.measured_at.replace('T', " ");
         let dt_short = dt_short.get(..16).unwrap_or(&dt_short);
         let avg_bp = format!("{}/{}", e.avg_systolic, e.avg_diastolic);
         let hr = e.avg_pulse.map(|p| p.to_string()).unwrap_or_else(|| "-".into());
-        let mut status = e.category.label(locale);
-        if let (Some(s2), Some(d2)) = (e.systolic_2, e.diastolic_2) {
-            status = format!(
+
+        let status = if let (Some(s2), Some(d2)) = (e.systolic_2, e.diastolic_2) {
+            format!(
                 "{} ({}/{} & {}/{})",
                 e.category.short_label(locale),
                 e.systolic,
                 e.diastolic,
                 s2,
                 d2
-            );
+            )
+        } else {
+            e.category.label(locale)
+        };
+        let status_lines = wrap_text(&status, 30);
+
+        let mut ctx_parts = vec![format!(
+            "{}, {}",
+            e.arm.label(locale),
+            e.posture.label(locale)
+        )];
+        if e.medication_relation != MedicationRelation::NotApplicable {
+            ctx_parts.push(e.medication_relation.label(locale));
         }
-        let mut ctx_parts = vec![e.arm.label(locale)];
         if e.arrhythmia_detected {
             ctx_parts.push(t(locale, "pdf.bp.arrhythmia_flag"));
         }
@@ -798,7 +804,17 @@ fn render_bp_section(layout: &mut ReportLayout, entries: &[BloodPressureEntry]) 
         if !e.notes.is_empty() {
             ctx_parts.push(e.notes.clone());
         }
-        let ctx_text = truncate_chars(&ctx_parts.join("; "), 32);
+        let ctx_lines = wrap_text(&ctx_parts.join("; "), 34);
+
+        let line_count = status_lines.len().max(ctx_lines.len()).max(1);
+        let row_line_h = 10.5;
+        let row_height = line_count as f32 * row_line_h + 6.0;
+
+        if layout.y + row_height > PAGE_H - MARGIN_BOTTOM {
+            layout.pages.push(Vec::new());
+            layout.y = MARGIN_TOP;
+            draw_table_header(layout);
+        }
 
         let y = layout.y;
         let bp_color = if e.category.is_elevated_home() {
@@ -806,28 +822,42 @@ fn render_bp_section(layout: &mut ReportLayout, entries: &[BloodPressureEntry]) 
         } else {
             (17, 24, 39)
         };
-        layout.add_text(MARGIN_X + 3.0, y, 8.0, false, (31, 41, 55), dt_short);
+        layout.add_text(MARGIN_X + 3.0, y, 7.8, false, (31, 41, 55), dt_short);
         layout.add_text(
-            MARGIN_X + 92.0,
-            y,
-            8.0,
-            false,
-            (55, 65, 81),
-            e.day_period.label(locale),
-        );
-        layout.add_text(MARGIN_X + 144.0, y, 8.2, true, bp_color, avg_bp);
-        layout.add_text(MARGIN_X + 202.0, y, 8.0, false, (31, 41, 55), hr);
-        layout.add_text(
-            MARGIN_X + 240.0,
+            MARGIN_X + 82.0,
             y,
             7.8,
             false,
             (55, 65, 81),
-            truncate_chars(&status, 27),
+            e.day_period.label(locale),
         );
-        layout.add_text(MARGIN_X + 372.0, y, 7.8, false, (75, 85, 99), ctx_text);
-        layout.add_hline(y + 4.0, 0.35, (229, 231, 235));
-        layout.y += 14.0;
+        layout.add_text(MARGIN_X + 132.0, y, 8.2, true, bp_color, avg_bp);
+        layout.add_text(MARGIN_X + 180.0, y, 7.8, false, (31, 41, 55), hr);
+
+        for (li, line) in status_lines.iter().enumerate() {
+            layout.add_text(
+                MARGIN_X + 212.0,
+                y + li as f32 * row_line_h,
+                7.6,
+                false,
+                (55, 65, 81),
+                line,
+            );
+        }
+        for (li, line) in ctx_lines.iter().enumerate() {
+            layout.add_text(
+                MARGIN_X + 354.0,
+                y + li as f32 * row_line_h,
+                7.6,
+                false,
+                (75, 85, 99),
+                line,
+            );
+        }
+
+        let last_baseline = y + (line_count - 1) as f32 * row_line_h;
+        layout.add_hline(last_baseline + 4.5, 0.35, (229, 231, 235));
+        layout.y = last_baseline + 15.0;
     }
     layout.y += 6.0;
 }
@@ -1114,8 +1144,11 @@ fn render_daily_logs_section(layout: &mut ReportLayout, logs: &[DailyLogEntry]) 
             },
             &format!("{} — {}", log.date, parts.join("  |  ")),
         );
-        layout.add_hline(layout.y - 3.0, 0.3, (229, 231, 235));
-        layout.y += 3.0;
+        // layout.y is already advanced by line_height (11.5) past the last line's baseline.
+        // Place the divider 4.5pt below the last baseline and leave clean space before the next row.
+        let divider_y = layout.y - 7.0;
+        layout.add_hline(divider_y, 0.35, (220, 224, 230));
+        layout.y = divider_y + 12.5;
     }
 }
 
@@ -1125,17 +1158,6 @@ fn translate_join(locale: Locale, ns: &str, items: &[String]) -> String {
         .map(|s| translate_tag(locale, ns, s))
         .collect::<Vec<_>>()
         .join(", ")
-}
-
-fn truncate_chars(text: &str, max_chars: usize) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    if chars.len() <= max_chars {
-        text.to_string()
-    } else {
-        let mut s: String = chars.into_iter().take(max_chars.saturating_sub(1)).collect();
-        s.push('…');
-        s
-    }
 }
 
 fn wrap_text(text: &str, max_chars: usize) -> Vec<String> {

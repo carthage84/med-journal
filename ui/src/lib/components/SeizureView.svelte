@@ -212,20 +212,34 @@
       </div>
     </fieldset>
 
-    <fieldset>
+    <fieldset class="stack-sm">
       <legend>{t('seizure.types_legend')}</legend>
-      <div class="chip-group">
+      <p class="muted" style="font-size: 0.82rem">{t('seizure.types_hint')}</p>
+      <div class="symptom-grid">
         {#each SEIZURE_TYPE_KEYS as itemKey}
           <button
             type="button"
-            class="chip"
+            class="symptom-card"
             aria-pressed={seizureTypes.includes(itemKey)}
             onclick={() => (seizureTypes = toggleItem(seizureTypes, itemKey))}
           >
-            {tagLabel('seizure', itemKey)}
+            <span class="symptom-title">{tagLabel('seizure', itemKey)}</span>
+            <span class="symptom-desc">{t(`tag_desc.seizure.${itemKey}`)}</span>
           </button>
         {/each}
       </div>
+
+      <details class="panel">
+        <summary>{t('seizure.legend_summary')}</summary>
+        <ul class="legend-list">
+          {#each SEIZURE_TYPE_KEYS as itemKey}
+            <li>
+              <strong>{tagLabel('seizure', itemKey)}:</strong>
+              {t(`tag_desc.seizure.${itemKey}`)}
+            </li>
+          {/each}
+        </ul>
+      </details>
     </fieldset>
 
     <details class="panel">
@@ -491,3 +505,55 @@
   onConfirm={confirmDelete}
   onCancel={() => (deleteTarget = null)}
 />
+
+<style>
+  .symptom-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 0.45rem;
+  }
+
+  .symptom-card {
+    display: grid;
+    gap: 0.15rem;
+    text-align: left;
+    align-content: start;
+    padding: 0.5rem 0.65rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface-alt);
+    color: var(--text);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .symptom-card[aria-pressed='true'] {
+    background: var(--brand-soft);
+    border-color: var(--brand);
+  }
+
+  .symptom-title {
+    font-size: 0.86rem;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+
+  .symptom-card[aria-pressed='true'] .symptom-title {
+    color: var(--brand);
+  }
+
+  .symptom-desc {
+    font-size: 0.74rem;
+    color: var(--text-muted);
+    line-height: 1.25;
+  }
+
+  .legend-list {
+    margin: 0;
+    padding-inline-start: 1.1rem;
+    display: grid;
+    gap: 0.35rem;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+  }
+</style>
