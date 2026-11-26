@@ -9,6 +9,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let data_dir = app
                 .path()
@@ -42,6 +43,10 @@ pub fn run() {
             commands::medication::create_medication,
             commands::medication::update_medication,
             commands::medication::delete_medication,
+            commands::medication::get_daily_dose_schedule,
+            commands::medication::record_medication_intake,
+            commands::medication::list_medication_intakes,
+            commands::medication::delete_medication_intake,
             commands::settings::get_settings,
             commands::settings::save_settings,
             commands::settings::set_active_locale,

@@ -51,6 +51,10 @@ pub fn export_csv_dataset(
             "daily-log",
             state.with_db(|db| db.export_daily_logs_csv(&filter, active_locale))?,
         ),
+        "medication_intakes" => (
+            "medication-intakes",
+            state.with_db(|db| db.export_medication_intakes_csv(&filter, active_locale))?,
+        ),
         _ => {
             return Err(tf(
                 active_locale,
