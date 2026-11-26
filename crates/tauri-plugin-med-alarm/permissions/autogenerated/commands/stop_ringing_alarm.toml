@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-stop-ringing-alarm"
+description = "Enables the stop_ringing_alarm command without any pre-configured scope."
+commands.allow = ["stop_ringing_alarm"]
+
+[[permission]]
+identifier = "deny-stop-ringing-alarm"
+description = "Denies the stop_ringing_alarm command without any pre-configured scope."
+commands.deny = ["stop_ringing_alarm"]

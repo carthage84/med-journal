@@ -6,6 +6,7 @@
   "permissions": [
     "core:default",
     "dialog:default",
+    "med-alarm:default",
     "notification:default",
     "fs:default",
     "fs:allow-applocaldata-read",

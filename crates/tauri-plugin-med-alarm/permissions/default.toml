@@ -1,0 +1,14 @@
+"$schema" = "schemas/schema.json"
+
+[default]
+description = "Default permissions for the Med Alarm native alarm clock plugin"
+permissions = [
+  "allow-is-native-alarm-supported",
+  "allow-pick-alarm-sound",
+  "allow-preview-alarm-sound",
+  "allow-stop-preview-sound",
+  "allow-sync-native-alarms",
+  "allow-stop-ringing-alarm",
+  "allow-snooze-ringing-alarm",
+  "allow-take-pending-alarm-actions",
+]

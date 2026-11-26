@@ -1,0 +1,1 @@
+-keep class pl.medjournal.alarm.** { *; }

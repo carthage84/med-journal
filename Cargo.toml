@@ -2,6 +2,7 @@
 resolver = "3"
 members = [
     "crates/med-core",
+    "crates/tauri-plugin-med-alarm",
     "src-tauri",
 ]
 

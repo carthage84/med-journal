@@ -1,0 +1,16 @@
+[package]
+name = "tauri-plugin-med-alarm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+links = "tauri-plugin-med-alarm"
+
+[build-dependencies]
+tauri-plugin = { version = "2.7.4", features = ["build"] }
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2.12.7", features = [] }
+thiserror.workspace = true
