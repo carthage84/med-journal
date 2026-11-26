@@ -1,0 +1,52 @@
+use crate::models::blood_pressure::{Arm, Posture};
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum ThemePreference {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl ThemePreference {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::Light => "light",
+            Self::Dark => "dark",
+        }
+    }
+
+    pub fn from_db(s: &str) -> Self {
+        match s {
+            "light" => Self::Light,
+            "dark" => Self::Dark,
+            _ => Self::System,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppSettings {
+    pub theme: ThemePreference,
+    pub default_arm: Arm,
+    pub default_posture: Posture,
+    pub show_cycle_tracking: bool,
+    pub patient_label: String,
+    pub diagnosis_note: String,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            theme: ThemePreference::System,
+            default_arm: Arm::Left,
+            default_posture: Posture::Sitting,
+            show_cycle_tracking: true,
+            patient_label: String::new(),
+            diagnosis_note: String::new(),
+        }
+    }
+}
