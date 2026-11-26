@@ -288,10 +288,40 @@ mod tests {
         assert_eq!(summary.medications_imported, 1);
         assert!(summary.settings_restored);
 
-        // PDF generation in both locales
+        // PDF generation in both locales (add extra readings to exercise all vector charts)
+        db.create_blood_pressure(&NewBloodPressureEntry {
+            measured_at: "2026-11-26T20:00:00".into(),
+            systolic: 142,
+            diastolic: 88,
+            pulse: Some(74),
+            systolic_2: None,
+            diastolic_2: None,
+            pulse_2: None,
+            day_period: DayPeriod::Evening,
+            arm: Arm::Left,
+            posture: Posture::Sitting,
+            medication_relation: MedicationRelation::AfterMeds,
+            arrhythmia_detected: false,
+            symptoms: vec![],
+            notes: String::new(),
+        })
+        .unwrap();
+        db.upsert_daily_log(&DailyLogEntry {
+            date: "2026-11-26".into(),
+            meds_taken: false,
+            missed_meds_note: "Delayed evening dose".into(),
+            sleep_hours: Some(5.5),
+            sleep_quality: Some(SleepQuality::Poor),
+            stress_level: Some(4),
+            side_effects: vec![],
+            cycle_phase: None,
+            notes: String::new(),
+        })
+        .unwrap();
+
         let pdf_pl = db.export_pdf(&opts_pl).unwrap();
         let pdf_en = db.export_pdf(&opts_en).unwrap();
-        assert!(pdf_pl.starts_with(b"%PDF-") && pdf_pl.len() > 2_000);
-        assert!(pdf_en.starts_with(b"%PDF-") && pdf_en.len() > 2_000);
+        assert!(pdf_pl.starts_with(b"%PDF-") && pdf_pl.len() > 2_500);
+        assert!(pdf_en.starts_with(b"%PDF-") && pdf_en.len() > 2_500);
     }
 }

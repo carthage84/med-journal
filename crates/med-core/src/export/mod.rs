@@ -1,5 +1,6 @@
 pub mod csv_export;
 pub mod json_backup;
+mod pdf_charts;
 pub mod pdf_report;
 
 use crate::i18n::Locale;

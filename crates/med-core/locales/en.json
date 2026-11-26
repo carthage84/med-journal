@@ -257,6 +257,21 @@
   "pdf.dl.side_effects": "Side effects: {value}",
   "pdf.dl.notes": "Notes: {value}",
 
+  "pdf.chart.bp_trend": "Blood pressure trend (SYS / DIA / Pulse)",
+  "pdf.chart.bp_legend_sys": "SYS",
+  "pdf.chart.bp_legend_dia": "DIA",
+  "pdf.chart.bp_legend_hr": "Pulse",
+  "pdf.chart.bp_threshold_note": "Dashed lines: 135 / 85 mmHg (home threshold)",
+  "pdf.chart.bp_dist": "BP distribution:",
+  "pdf.chart.bp_dist_normal": "Target (<130/80): {pct}%",
+  "pdf.chart.bp_dist_high_normal": "High-normal: {pct}%",
+  "pdf.chart.bp_dist_elevated": ">=135/85: {pct}%",
+  "pdf.chart.seizure_freq": "Seizures per month",
+  "pdf.chart.seizure_triggers": "Most frequent triggers",
+  "pdf.chart.sleep_title": "Sleep duration (last {count} days, dashed = 7 h)",
+  "pdf.chart.adherence": "Medication adherence: {taken}/{total} days ({pct}%)",
+  "pdf.chart.missed_meds_legend": "Red bar = missed dose",
+
   "duration.min_sec": "{m} min {s} s",
   "duration.sec": "{s} s"
 }

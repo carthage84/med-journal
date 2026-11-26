@@ -1,5 +1,6 @@
 use crate::error::{CoreError, CoreResult};
 use crate::export::ExportOptions;
+use crate::export::pdf_charts;
 use crate::i18n::{Locale, format_duration, t, tf, translate_tag};
 use crate::models::{BloodPressureEntry, DailyLogEntry, Medication, SeizureEntry};
 use crate::storage::Database;
@@ -10,15 +11,15 @@ use krilla::color::rgb;
 use krilla::geom::{PathBuilder, Point};
 use krilla::num::NormalizedF32;
 use krilla::page::PageSettings;
-use krilla::paint::{Fill, LineCap, LineJoin, Stroke};
+use krilla::paint::{Fill, LineCap, LineJoin, Stroke, StrokeDash};
 use krilla::text::{Font, TextDirection};
 
-const PAGE_W: f32 = 595.28; // A4 width in pt
-const PAGE_H: f32 = 841.89; // A4 height in pt
-const MARGIN_X: f32 = 40.0;
+pub(super) const PAGE_W: f32 = 595.28; // A4 width in pt
+pub(super) const PAGE_H: f32 = 841.89; // A4 height in pt
+pub(super) const MARGIN_X: f32 = 40.0;
 const MARGIN_TOP: f32 = 44.0;
 const MARGIN_BOTTOM: f32 = 46.0;
-const CONTENT_W: f32 = PAGE_W - 2.0 * MARGIN_X;
+pub(super) const CONTENT_W: f32 = PAGE_W - 2.0 * MARGIN_X;
 
 // Krilla's Page borrows Document mutably, so we build structured layout commands first
 // and render page-by-page cleanly without self-referential borrows.
@@ -38,19 +39,32 @@ enum DrawOp {
         h: f32,
         color: (u8, u8, u8),
     },
-    HLine {
-        x1: f32,
-        x2: f32,
+    RectOutline {
+        x: f32,
         y: f32,
+        w: f32,
+        h: f32,
         width: f32,
+        color: (u8, u8, u8),
+    },
+    Polyline {
+        points: Vec<(f32, f32)>,
+        width: f32,
+        color: (u8, u8, u8),
+        dash: Option<Vec<f32>>,
+    },
+    Circle {
+        cx: f32,
+        cy: f32,
+        r: f32,
         color: (u8, u8, u8),
     },
 }
 
-struct ReportLayout {
+pub(super) struct ReportLayout {
     pages: Vec<Vec<DrawOp>>,
-    y: f32,
-    locale: Locale,
+    pub(super) y: f32,
+    pub(super) locale: Locale,
 }
 
 #[derive(Clone, Copy)]
@@ -74,28 +88,79 @@ impl ReportLayout {
         self.pages.last_mut().expect("at least one page")
     }
 
-    fn ensure_space(&mut self, needed: f32) {
+    pub(super) fn ensure_space(&mut self, needed: f32) {
         if self.y + needed > PAGE_H - MARGIN_BOTTOM {
             self.pages.push(Vec::new());
             self.y = MARGIN_TOP;
         }
     }
 
-    fn add_rect(&mut self, x: f32, y: f32, w: f32, h: f32, color: (u8, u8, u8)) {
+    pub(super) fn add_rect(&mut self, x: f32, y: f32, w: f32, h: f32, color: (u8, u8, u8)) {
         self.current_ops().push(DrawOp::Rect { x, y, w, h, color });
     }
 
-    fn add_hline(&mut self, y: f32, width: f32, color: (u8, u8, u8)) {
-        self.current_ops().push(DrawOp::HLine {
-            x1: MARGIN_X,
-            x2: PAGE_W - MARGIN_X,
+    pub(super) fn add_rect_outline(
+        &mut self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        width: f32,
+        color: (u8, u8, u8),
+    ) {
+        self.current_ops().push(DrawOp::RectOutline {
+            x,
             y,
+            w,
+            h,
             width,
             color,
         });
     }
 
-    fn add_text(
+    pub(super) fn add_line(
+        &mut self,
+        start: (f32, f32),
+        end: (f32, f32),
+        width: f32,
+        color: (u8, u8, u8),
+        dash: Option<Vec<f32>>,
+    ) {
+        self.current_ops().push(DrawOp::Polyline {
+            points: vec![start, end],
+            width,
+            color,
+            dash,
+        });
+    }
+
+    pub(super) fn add_polyline(
+        &mut self,
+        points: &[(f32, f32)],
+        width: f32,
+        color: (u8, u8, u8),
+        dash: Option<Vec<f32>>,
+    ) {
+        if points.len() < 2 {
+            return;
+        }
+        self.current_ops().push(DrawOp::Polyline {
+            points: points.to_vec(),
+            width,
+            color,
+            dash,
+        });
+    }
+
+    pub(super) fn add_circle(&mut self, cx: f32, cy: f32, r: f32, color: (u8, u8, u8)) {
+        self.current_ops().push(DrawOp::Circle { cx, cy, r, color });
+    }
+
+    fn add_hline(&mut self, y: f32, width: f32, color: (u8, u8, u8)) {
+        self.add_line((MARGIN_X, y), (PAGE_W - MARGIN_X, y), width, color, None);
+    }
+
+    pub(super) fn add_text(
         &mut self,
         x: f32,
         y: f32,
@@ -169,27 +234,58 @@ impl ReportLayout {
                             surface.draw_path(&path);
                         }
                     }
-                    DrawOp::HLine {
-                        x1,
-                        x2,
+                    DrawOp::RectOutline {
+                        x,
                         y,
+                        w,
+                        h,
                         width,
                         color,
                     } => {
                         let mut pb = PathBuilder::new();
-                        pb.move_to(x1, y);
-                        pb.line_to(x2, y);
+                        pb.move_to(x, y);
+                        pb.line_to(x + w, y);
+                        pb.line_to(x + w, y + h);
+                        pb.line_to(x, y + h);
+                        pb.close();
                         if let Some(path) = pb.finish() {
                             surface.set_fill(None);
-                            surface.set_stroke(Some(Stroke {
-                                paint: rgb::Color::new(color.0, color.1, color.2).into(),
-                                width,
-                                miter_limit: 4.0,
-                                line_cap: LineCap::Butt,
-                                line_join: LineJoin::Miter,
-                                opacity: NormalizedF32::ONE,
-                                dash: None,
-                            }));
+                            surface.set_stroke(Some(make_stroke(color, width, None)));
+                            surface.draw_path(&path);
+                        }
+                    }
+                    DrawOp::Polyline {
+                        points,
+                        width,
+                        color,
+                        dash,
+                    } => {
+                        if let Some((first, rest)) = points.split_first() {
+                            let mut pb = PathBuilder::new();
+                            pb.move_to(first.0, first.1);
+                            for &(px, py) in rest {
+                                pb.line_to(px, py);
+                            }
+                            if let Some(path) = pb.finish() {
+                                surface.set_fill(None);
+                                surface.set_stroke(Some(make_stroke(color, width, dash)));
+                                surface.draw_path(&path);
+                            }
+                        }
+                    }
+                    DrawOp::Circle { cx, cy, r, color } => {
+                        // Approximate circle with 4 cubic Bézier curves (k = 0.55228475).
+                        let k = r * 0.552_284_8;
+                        let mut pb = PathBuilder::new();
+                        pb.move_to(cx, cy - r);
+                        pb.cubic_to(cx + k, cy - r, cx + r, cy - k, cx + r, cy);
+                        pb.cubic_to(cx + r, cy + k, cx + k, cy + r, cx, cy + r);
+                        pb.cubic_to(cx - k, cy + r, cx - r, cy + k, cx - r, cy);
+                        pb.cubic_to(cx - r, cy - k, cx - k, cy - r, cx, cy - r);
+                        pb.close();
+                        if let Some(path) = pb.finish() {
+                            surface.set_stroke(None);
+                            surface.set_fill(Some(make_fill(color)));
                             surface.draw_path(&path);
                         }
                     }
@@ -264,6 +360,18 @@ fn make_fill(color: (u8, u8, u8)) -> Fill {
         paint: rgb::Color::new(color.0, color.1, color.2).into(),
         opacity: NormalizedF32::ONE,
         rule: Default::default(),
+    }
+}
+
+fn make_stroke(color: (u8, u8, u8), width: f32, dash: Option<Vec<f32>>) -> Stroke {
+    Stroke {
+        paint: rgb::Color::new(color.0, color.1, color.2).into(),
+        width,
+        miter_limit: 4.0,
+        line_cap: LineCap::Round,
+        line_join: LineJoin::Round,
+        opacity: NormalizedF32::ONE,
+        dash: dash.map(|array| StrokeDash { array, offset: 0.0 }),
     }
 }
 
@@ -525,6 +633,9 @@ fn render_bp_section(layout: &mut ReportLayout, entries: &[BloodPressureEntry]) 
     );
     layout.y += 14.0;
 
+    // Vector trend & distribution charts before detailed table
+    pdf_charts::render_bp_charts(layout, entries);
+
     let col_dt = t(locale, "pdf.bp.col_dt");
     let col_period = t(locale, "pdf.bp.col_period");
     let col_bp = t(locale, "pdf.bp.col_bp");
@@ -694,6 +805,9 @@ fn render_seizures_section(layout: &mut ReportLayout, entries: &[SeizureEntry]) 
         ),
     );
     layout.y += 4.0;
+
+    // Monthly frequency & top triggers vector charts
+    pdf_charts::render_seizure_charts(layout, entries);
 
     let body_dark = TextStyle {
         size: 8.4,
@@ -866,6 +980,9 @@ fn render_daily_logs_section(layout: &mut ReportLayout, logs: &[DailyLogEntry]) 
         layout.y += 16.0;
         return;
     }
+
+    // Medication adherence & sleep duration vector charts
+    pdf_charts::render_daily_charts(layout, logs);
 
     for log in logs {
         layout.ensure_space(26.0);

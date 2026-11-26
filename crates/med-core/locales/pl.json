@@ -257,6 +257,21 @@
   "pdf.dl.side_effects": "Skutki uboczne: {value}",
   "pdf.dl.notes": "Uwagi: {value}",
 
+  "pdf.chart.bp_trend": "Trend ciśnienia tętniczego (SYS / DIA / Puls)",
+  "pdf.chart.bp_legend_sys": "SYS",
+  "pdf.chart.bp_legend_dia": "DIA",
+  "pdf.chart.bp_legend_hr": "Puls",
+  "pdf.chart.bp_threshold_note": "Linie przerywane: 135 / 85 mmHg (próg domowy)",
+  "pdf.chart.bp_dist": "Rozkład wyników:",
+  "pdf.chart.bp_dist_normal": "W normie (<130/80): {pct}%",
+  "pdf.chart.bp_dist_high_normal": "Wysokie praw.: {pct}%",
+  "pdf.chart.bp_dist_elevated": ">=135/85: {pct}%",
+  "pdf.chart.seizure_freq": "Liczba napadów w miesiącach",
+  "pdf.chart.seizure_triggers": "Najczęstsze wyzwalacze",
+  "pdf.chart.sleep_title": "Czas snu (ostatnie {count} dni, przerywana = 7 h)",
+  "pdf.chart.adherence": "Regularność leków: {taken}/{total} dni ({pct}%)",
+  "pdf.chart.missed_meds_legend": "Czerwony słupek = pominięta dawka",
+
   "duration.min_sec": "{m} min {s} s",
   "duration.sec": "{s} s"
 }
