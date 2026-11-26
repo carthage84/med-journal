@@ -16,7 +16,7 @@ All health data stays strictly local in an embedded SQLite database on the user'
   - Consciousness state, seizure features/types, aura symptoms, triggers, post-ictal state & recovery time, injuries, rescue medication, emergency call flag, and reporter (patient / witness).
 - **Daily Log, Medications & 12h Dose Reminders:**
   - Quick daily check-in: medication adherence, sleep duration & quality, stress level (1–5), medication side effects, and optional menstrual cycle phase tracking.
-  - Medication & dosage list (with start and dose-change dates) plus configurable daily reminders (including one-tap **every 12h** pairs for anti-seizure therapy), native OS notifications (`tauri-plugin-notification`), in-app due-dose alerts, and exact-timestamp dose intake logging (`taken` / `skipped`).
+  - Medication & dosage list (with start and dose-change dates) plus configurable daily reminders (including one-tap **every 12h** pairs for anti-seizure therapy), true **alarm clock mode** (looping alarm on Android's `USAGE_ALARM` stream via `AlarmManager.setAlarmClock`, lock-screen wake-up activity, snooze, vibration, and Android's native `RingtoneManager` system sound picker — plus a full-screen Web Audio alarm overlay in desktop preview), and exact-timestamp dose intake logging (`taken` / `skipped`).
 - **User-Controlled Exports & Backups:**
   - **PDF report** generated locally in pure Rust (`krilla` + embedded DejaVu Sans with full Unicode/diacritics support) featuring crisp vector charts (BP/pulse trend, category distribution, monthly seizure frequency, top triggers, medication adherence, and sleep duration) alongside detailed tables for medical consultations.
   - **CSV** exports (UTF-8 BOM) for blood pressure, seizures, and daily logs.
@@ -29,17 +29,19 @@ All health data stays strictly local in an embedded SQLite database on the user'
 
 ```text
 med-journal/
-├── crates/med-core/         # Pure Rust (edition 2024) domain, SQLite, i18n & exporters
-│   ├── locales/             # Embedded backend translation catalogs (en.json, pl.json)
-│   └── src/
-│       ├── models/          # Blood pressure, seizures, daily log, medications, settings, stats
-│       ├── classification.rs# ESC / PTNT HBPM classification rules
-│       ├── i18n.rs          # Locale resolution, translation lookup & tag translation
-│       ├── storage/         # rusqlite (bundled SQLite), migrations & repositories
-│       └── export/          # Pure-Rust PDF, CSV & JSON backup/import
-├── src-tauri/               # Tauri v2 (2.12.x) shell, AppState & IPC commands
-└── ui/                      # Lightweight Svelte 5 + TypeScript + vanilla CSS frontend
-    └── src/lib/i18n/        # Reactive Svelte 5 i18n store & JSON catalogs (en.json, pl.json)
+├── crates/
+│   ├── med-core/                 # Pure Rust (edition 2024) domain, SQLite, i18n & exporters
+│   │   ├── locales/              # Embedded backend translation catalogs (en.json, pl.json)
+│   │   └── src/
+│   │       ├── models/           # Blood pressure, seizures, daily log, medications, settings, stats
+│   │       ├── classification.rs # ESC / PTNT HBPM classification rules
+│   │       ├── i18n.rs           # Locale resolution, translation lookup & tag translation
+│   │       ├── storage/          # rusqlite (bundled SQLite), migrations & repositories
+│   │       └── export/           # Pure-Rust vector PDF, CSV & JSON backup/import
+│   └── tauri-plugin-med-alarm/   # Custom Tauri v2 plugin: Android AlarmManager + RingtoneManager picker
+├── src-tauri/                    # Tauri v2 (2.12.x) shell, AppState & IPC commands
+└── ui/                           # Lightweight Svelte 5 + TypeScript + vanilla CSS frontend
+    └── src/lib/i18n/             # Reactive Svelte 5 i18n store & JSON catalogs (en.json, pl.json)
 ```
 
 ## Internationalization (Adding a New Language)

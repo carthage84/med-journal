@@ -185,6 +185,25 @@ export interface AppSettings {
   show_cycle_tracking: boolean;
   patient_label: string;
   diagnosis_note: string;
+  alarm_mode: boolean;
+  alarm_sound_uri: string;
+  alarm_sound_name: string;
+  alarm_snooze_minutes: number;
+  alarm_vibrate: boolean;
+}
+
+export interface AlarmSoundInfo {
+  uri: string;
+  title: string;
+  isSystem: boolean;
+}
+
+export interface PendingAlarmAction {
+  medicationId: string;
+  scheduledDate: string;
+  scheduledTime: string;
+  status: 'taken' | 'skipped' | string;
+  actedAt: string;
 }
 
 export interface DateRangeFilter {

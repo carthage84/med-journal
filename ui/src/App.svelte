@@ -2,6 +2,13 @@
   import { onMount } from 'svelte';
   import { api, isTauriRuntime } from './lib/api';
   import {
+    snoozeRingingNativeAlarm,
+    stopRingingNativeAlarm,
+    syncNativeAlarmClock,
+    takePendingNativeAlarmActions,
+  } from './lib/alarmPlugin';
+  import { startLoopingAlarmTone, stopAlarmTone } from './lib/alarmSound';
+  import {
     formatTimeSeconds,
     nowLocalIsoSeconds,
     nowTimeHHMM,
@@ -35,6 +42,7 @@
     SeizureEntry,
     StopwatchCapture,
   } from './lib/types';
+  import AlarmOverlay from './lib/components/AlarmOverlay.svelte';
   import BottomNav, { type TabId } from './lib/components/BottomNav.svelte';
   import DueMedicationAlert from './lib/components/DueMedicationAlert.svelte';
   import DashboardView from './lib/components/DashboardView.svelte';
@@ -51,6 +59,7 @@
 
   let systemIsDark = $state(false);
   let nowHHMM = $state(nowTimeHHMM());
+  let nowEpochMs = $state(Date.now());
   let settings = $state<AppSettings>({
     theme: getStoredThemePreference(),
     language: getLanguagePreference(),
@@ -59,6 +68,11 @@
     show_cycle_tracking: true,
     patient_label: '',
     diagnosis_note: '',
+    alarm_mode: true,
+    alarm_sound_uri: '',
+    alarm_sound_name: '',
+    alarm_snooze_minutes: 10,
+    alarm_vibrate: true,
   });
   let summary = $state<DashboardSummary | null>(null);
   let bpEntries = $state<BloodPressureEntry[]>([]);
@@ -69,11 +83,40 @@
   let medicationIntakes = $state<MedicationIntake[]>([]);
   let pendingStopwatch = $state<StopwatchCapture | null>(null);
 
+  // In-app snooze timestamps keyed by `${medication_id}|${scheduled_date}|${scheduled_time}`
+  let snoozedUntil = $state<Record<string, number>>({});
+  let acknowledgedAlarmSlots = $state<Record<string, boolean>>({});
+
+  function slotKey(item: ScheduledDoseItem): string {
+    return `${item.medication_id}|${item.scheduled_date}|${item.scheduled_time}`;
+  }
+
   const dueDoses = $derived(
     todaySchedule.filter(
       (item) => !item.intake && minutesSinceScheduled(item.scheduled_time, nowHHMM) >= 0,
     ),
   );
+
+  // Active full-screen alarm dose when alarm_mode is enabled and slot is not snoozed
+  const activeAlarmDose = $derived.by(() => {
+    if (!settings.alarm_mode) return null;
+    for (const dose of dueDoses) {
+      const key = slotKey(dose);
+      const snoozeExpiry = snoozedUntil[key] ?? 0;
+      if (nowEpochMs < snoozeExpiry) continue;
+      if (acknowledgedAlarmSlots[key]) continue;
+      return dose;
+    }
+    return null;
+  });
+
+  $effect(() => {
+    if (activeAlarmDose && settings.alarm_mode) {
+      startLoopingAlarmTone(settings.alarm_sound_uri);
+    } else {
+      stopAlarmTone();
+    }
+  });
 
   const tabTitleKeys: Record<TabId, string> = {
     dashboard: 'title.dashboard',
@@ -88,7 +131,36 @@
     if (statusTimer) window.clearTimeout(statusTimer);
     statusTimer = window.setTimeout(() => {
       statusNotice = '';
-    }, 4000);
+    }, 4500);
+  }
+
+  async function drainNativeLockScreenActions(): Promise<number> {
+    const pending = await takePendingNativeAlarmActions();
+    let count = 0;
+    for (const act of pending) {
+      if (!act.medicationId) continue;
+      try {
+        await api.recordMedicationIntake({
+          medication_id: act.medicationId,
+          scheduled_date: act.scheduledDate || todayIso(),
+          scheduled_time: act.scheduledTime || null,
+          status: act.status === 'skipped' ? 'skipped' : 'taken',
+          taken_at: act.actedAt || nowLocalIsoSeconds(),
+          notes: '',
+        });
+        count += 1;
+      } catch {
+        // Ignore if medication was deleted
+      }
+    }
+    return count;
+  }
+
+  async function syncAllReminderBackends(meds: Medication[], currentSettings: AppSettings) {
+    await syncNativeAlarmClock(meds, currentSettings);
+    if (!currentSettings.alarm_mode) {
+      await syncMobileReminderSchedules(meds);
+    }
   }
 
   async function refreshAll() {
@@ -98,7 +170,10 @@
       return;
     }
     try {
+      const syncedLockScreen = await drainNativeLockScreenActions();
+
       nowHHMM = nowTimeHHMM();
+      nowEpochMs = Date.now();
       const [s, sum, bp, sz, dl, meds, sched, intakes] = await Promise.all([
         api.getSettings(),
         api.getDashboardSummary(),
@@ -122,11 +197,15 @@
       medicationIntakes = intakes;
       loadError = '';
 
-      await syncMobileReminderSchedules(meds);
+      await syncAllReminderBackends(meds, s);
       const due = sched.filter(
         (item) => !item.intake && minutesSinceScheduled(item.scheduled_time, nowHHMM) >= 0,
       );
       await fireDueNotificationsOnce(due);
+
+      if (syncedLockScreen > 0) {
+        showNotice(t('alarm.lockscreen_synced', { count: syncedLockScreen }));
+      }
     } catch (err) {
       loadError = String(err);
     } finally {
@@ -140,6 +219,11 @@
   }
 
   async function handleTakeNow(dose: ScheduledDoseItem) {
+    stopAlarmTone();
+    await stopRingingNativeAlarm();
+    const key = slotKey(dose);
+    acknowledgedAlarmSlots = { ...acknowledgedAlarmSlots, [key]: true };
+
     const exactNow = nowLocalIsoSeconds();
     await api.recordMedicationIntake({
       medication_id: dose.medication_id,
@@ -158,7 +242,21 @@
     );
   }
 
+  function handleSnoozeAlarm(dose: ScheduledDoseItem) {
+    stopAlarmTone();
+    const mins = Math.max(1, settings.alarm_snooze_minutes || 10);
+    void snoozeRingingNativeAlarm(mins);
+    const key = slotKey(dose);
+    snoozedUntil = { ...snoozedUntil, [key]: Date.now() + mins * 60_000 };
+    showNotice(t('alarm.snoozed_notice', { name: dose.medication_name, mins }));
+  }
+
   async function handleSkipDose(dose: ScheduledDoseItem) {
+    stopAlarmTone();
+    await stopRingingNativeAlarm();
+    const key = slotKey(dose);
+    acknowledgedAlarmSlots = { ...acknowledgedAlarmSlots, [key]: true };
+
     const exactNow = nowLocalIsoSeconds();
     await api.recordMedicationIntake({
       medication_id: dose.medication_id,
@@ -178,6 +276,7 @@
 
   async function handleUndoIntake(intakeId: string) {
     await api.deleteMedicationIntake(intakeId);
+    acknowledgedAlarmSlots = {};
     await handleDataChanged(t('reminder.undone_notice'));
   }
 
@@ -186,7 +285,7 @@
     const saved = await api.saveSettings(next, resolvedLocale);
     settings = saved;
     applyThemePreference(saved.theme);
-    await syncMobileReminderSchedules(medications);
+    await syncAllReminderBackends(medications, saved);
     showNotice(t('settings.saved_notice'));
   }
 
@@ -204,8 +303,15 @@
       settings = { ...settings, theme: pref };
     });
 
+    const handleFocus = () => {
+      void refreshAll();
+    };
+    window.addEventListener('focus', handleFocus);
+
     let unsubNotif: () => void = () => {};
     void initNotificationListeners((action, payload) => {
+      stopAlarmTone();
+      void stopRingingNativeAlarm();
       const exactNow = nowLocalIsoSeconds();
       void api
         .recordMedicationIntake({
@@ -222,6 +328,7 @@
     });
 
     const tickId = window.setInterval(() => {
+      nowEpochMs = Date.now();
       const nextHHMM = nowTimeHHMM();
       if (nextHHMM !== nowHHMM) {
         nowHHMM = nextHHMM;
@@ -230,10 +337,12 @@
         );
         void fireDueNotificationsOnce(due);
       }
-    }, 30_000);
+    }, 15_000);
 
     void refreshAll();
     return () => {
+      stopAlarmTone();
+      window.removeEventListener('focus', handleFocus);
       unsubSystem();
       unsubStorage();
       unsubNotif();
@@ -319,6 +428,15 @@
 
   <BottomNav {activeTab} onSelect={(tab) => (activeTab = tab)} />
 </div>
+
+<AlarmOverlay
+  dose={activeAlarmDose}
+  {nowHHMM}
+  snoozeMinutes={settings.alarm_snooze_minutes}
+  onTakeNow={handleTakeNow}
+  onSnooze={handleSnoozeAlarm}
+  onSkip={handleSkipDose}
+/>
 
 <style>
   .app-shell {

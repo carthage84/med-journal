@@ -1,5 +1,18 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { api } from '../api';
+  import {
+    isNativeAlarmSupported,
+    pickSystemAlarmSound,
+    previewSystemAlarmSound,
+    stopSystemPreviewSound,
+  } from '../alarmPlugin';
+  import {
+    BUILTIN_ALARM_TONES,
+    normalizeBuiltinTone,
+    previewAlarmTone,
+    stopAlarmTone,
+  } from '../alarmSound';
   import { daysAgoIso, formatBytes, todayIso } from '../format';
   import { detectSystemLocale, t } from '../i18n/index.svelte';
   import type {
@@ -68,8 +81,22 @@
   let showCycleTracking = $state(true);
   let patientLabel = $state('');
   let diagnosisNote = $state('');
+  let alarmMode = $state(true);
+  let alarmSoundUri = $state('');
+  let alarmSoundName = $state('');
+  let alarmSnoozeMinutes = $state(10);
+  let alarmVibrate = $state(true);
+  let nativeAlarmSupported = $state(false);
+  let testingSound = $state(false);
 
   const systemLangName = $derived(t(`lang.name.${detectSystemLocale()}`));
+  const selectedBuiltinTone = $derived(normalizeBuiltinTone(alarmSoundUri));
+
+  $effect(() => {
+    void isNativeAlarmSupported().then((ok) => {
+      nativeAlarmSupported = ok;
+    });
+  });
 
   $effect(() => {
     theme = settings.theme;
@@ -79,7 +106,53 @@
     showCycleTracking = settings.show_cycle_tracking;
     patientLabel = settings.patient_label;
     diagnosisNote = settings.diagnosis_note;
+    alarmMode = settings.alarm_mode;
+    alarmSoundUri = settings.alarm_sound_uri;
+    alarmSoundName = settings.alarm_sound_name;
+    alarmSnoozeMinutes = settings.alarm_snooze_minutes;
+    alarmVibrate = settings.alarm_vibrate;
   });
+
+  onDestroy(() => {
+    stopAlarmTone();
+    void stopSystemPreviewSound();
+  });
+
+  async function handlePickSystemSound() {
+    try {
+      const picked = await pickSystemAlarmSound(alarmSoundUri, t('alarm.picker_title'));
+      if (picked) {
+        alarmSoundUri = picked.uri;
+        alarmSoundName = picked.title;
+      }
+    } catch (err) {
+      exportError = String(err);
+    }
+  }
+
+  async function handleToggleTestSound() {
+    if (testingSound) {
+      testingSound = false;
+      stopAlarmTone();
+      await stopSystemPreviewSound();
+      return;
+    }
+    testingSound = true;
+    if (nativeAlarmSupported) {
+      try {
+        await previewSystemAlarmSound(alarmSoundUri);
+        window.setTimeout(() => {
+          testingSound = false;
+        }, 3500);
+      } catch {
+        testingSound = false;
+      }
+    } else {
+      previewAlarmTone(selectedBuiltinTone, () => {
+        testingSound = false;
+      });
+    }
+  }
 
   function applyPreset(preset: typeof rangePreset) {
     rangePreset = preset;
@@ -174,6 +247,9 @@
 
   async function handleSaveSettings(e: SubmitEvent) {
     e.preventDefault();
+    stopAlarmTone();
+    await stopSystemPreviewSound();
+    testingSound = false;
     await onSettingsSaved({
       theme,
       language,
@@ -182,6 +258,11 @@
       show_cycle_tracking: showCycleTracking,
       patient_label: patientLabel,
       diagnosis_note: diagnosisNote,
+      alarm_mode: alarmMode,
+      alarm_sound_uri: alarmSoundUri,
+      alarm_sound_name: alarmSoundName,
+      alarm_snooze_minutes: alarmSnoozeMinutes,
+      alarm_vibrate: alarmVibrate,
     });
   }
 </script>
@@ -475,6 +556,81 @@
         <input type="checkbox" bind:checked={showCycleTracking} />
         <span>{t('settings.show_cycle')}</span>
       </label>
+
+      <fieldset class="stack-sm">
+        <legend>{t('alarm.settings_legend')}</legend>
+
+        <label class="check-row">
+          <input type="checkbox" bind:checked={alarmMode} />
+          <span>{t('alarm.mode_toggle')}</span>
+        </label>
+
+        {#if alarmMode}
+          <div class="stack-sm">
+            <strong style="font-size: 0.88rem">{t('alarm.sound_label')}</strong>
+
+            {#if nativeAlarmSupported}
+              <div class="row-between sound-row">
+                <span>{alarmSoundName || t('alarm.sound_default')}</span>
+                <div class="row">
+                  <button type="button" class="btn" onclick={handlePickSystemSound}>
+                    {t('alarm.pick_system_btn')}
+                  </button>
+                  <button type="button" class="btn" onclick={handleToggleTestSound}>
+                    {testingSound ? t('alarm.stop_test_btn') : t('alarm.test_sound_btn')}
+                  </button>
+                </div>
+              </div>
+            {:else}
+              <div class="radio-group">
+                {#each BUILTIN_ALARM_TONES as toneId}
+                  <label class="radio-pill">
+                    <input
+                      type="radio"
+                      name="alarm_tone"
+                      value={toneId}
+                      checked={selectedBuiltinTone === toneId}
+                      onchange={() => {
+                        alarmSoundUri = toneId;
+                        alarmSoundName = t(`alarm.tone.${toneId}`);
+                      }}
+                    />
+                    <span>{t(`alarm.tone.${toneId}`)}</span>
+                  </label>
+                {/each}
+              </div>
+              <div class="row">
+                <button type="button" class="btn" onclick={handleToggleTestSound}>
+                  {testingSound ? t('alarm.stop_test_btn') : t('alarm.test_sound_btn')}
+                </button>
+              </div>
+              <p class="muted" style="font-size: 0.8rem">{t('alarm.desktop_sound_hint')}</p>
+            {/if}
+          </div>
+
+          <div class="stack-sm">
+            <strong style="font-size: 0.88rem">{t('alarm.snooze_label')}</strong>
+            <div class="radio-group">
+              {#each [5, 10, 15] as mins}
+                <label class="radio-pill">
+                  <input
+                    type="radio"
+                    name="alarm_snooze"
+                    value={mins}
+                    bind:group={alarmSnoozeMinutes}
+                  />
+                  <span>{t('alarm.snooze_min', { mins })}</span>
+                </label>
+              {/each}
+            </div>
+          </div>
+
+          <label class="check-row">
+            <input type="checkbox" bind:checked={alarmVibrate} />
+            <span>{t('alarm.vibrate_toggle')}</span>
+          </label>
+        {/if}
+      </fieldset>
 
       <fieldset class="stack-sm">
         <legend>{t('settings.pdf_header_legend')}</legend>
