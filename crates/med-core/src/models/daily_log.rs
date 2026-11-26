@@ -1,4 +1,5 @@
 use crate::error::{CoreError, CoreResult};
+use crate::i18n::{Locale, t};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -20,12 +21,12 @@ impl SleepQuality {
         }
     }
 
-    pub fn label_pl(self) -> &'static str {
+    pub fn label(self, locale: Locale) -> String {
         match self {
-            Self::Poor => "Zła",
-            Self::Fair => "Średnia",
-            Self::Good => "Dobra",
-            Self::VeryGood => "Bardzo dobra",
+            Self::Poor => t(locale, "daily.sleep.poor"),
+            Self::Fair => t(locale, "daily.sleep.fair"),
+            Self::Good => t(locale, "daily.sleep.good"),
+            Self::VeryGood => t(locale, "daily.sleep.very_good"),
         }
     }
 
@@ -62,13 +63,13 @@ impl CyclePhase {
         }
     }
 
-    pub fn label_pl(self) -> &'static str {
+    pub fn label(self, locale: Locale) -> String {
         match self {
-            Self::None => "Nie dotyczy / brak",
-            Self::Menstruation => "Miesiączka",
-            Self::Follicular => "Faza folikularna",
-            Self::Ovulation => "Owulacja",
-            Self::Luteal => "Faza lutealna",
+            Self::None => t(locale, "daily.cycle.none"),
+            Self::Menstruation => t(locale, "daily.cycle.menstruation"),
+            Self::Follicular => t(locale, "daily.cycle.follicular"),
+            Self::Ovulation => t(locale, "daily.cycle.ovulation"),
+            Self::Luteal => t(locale, "daily.cycle.luteal"),
         }
     }
 
@@ -101,24 +102,20 @@ pub struct DailyLogEntry {
 impl DailyLogEntry {
     pub fn validate(&self) -> CoreResult<()> {
         if chrono::NaiveDate::parse_from_str(self.date.trim(), "%Y-%m-%d").is_err() {
-            return Err(CoreError::Validation(format!(
-                "Nieprawidłowy format daty: '{}'. Oczekiwano RRRR-MM-DD.",
-                self.date
-            )));
+            return Err(CoreError::validation_params(
+                "err.daily.date_format",
+                vec![("value", self.date.clone())],
+            ));
         }
         if let Some(hours) = self.sleep_hours
             && !(0.0..=24.0).contains(&hours)
         {
-            return Err(CoreError::Validation(
-                "Liczba godzin snu musi mieścić się w przedziale 0–24.".into(),
-            ));
+            return Err(CoreError::validation("err.daily.sleep_range"));
         }
         if let Some(stress) = self.stress_level
             && !(1..=5).contains(&stress)
         {
-            return Err(CoreError::Validation(
-                "Poziom stresu musi być w skali 1–5.".into(),
-            ));
+            return Err(CoreError::validation("err.daily.stress_range"));
         }
         Ok(())
     }

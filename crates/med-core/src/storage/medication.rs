@@ -20,7 +20,7 @@ impl Database {
             |row| row.get(0),
         )?;
         if existing == 0 {
-            return Err(CoreError::NotFound(format!("Lek {id}")));
+            return Err(CoreError::not_found("err.not_found.medication", id));
         }
         let med = build_medication(id.to_string(), input);
         self.upsert_medication(&med)?;
@@ -87,7 +87,7 @@ impl Database {
             .conn
             .execute("DELETE FROM medications WHERE id = ?1", [id])?;
         if affected == 0 {
-            return Err(CoreError::NotFound(format!("Lek {id}")));
+            return Err(CoreError::not_found("err.not_found.medication", id));
         }
         Ok(())
     }

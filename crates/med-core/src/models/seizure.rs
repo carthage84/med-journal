@@ -1,4 +1,5 @@
 use crate::error::{CoreError, CoreResult};
+use crate::i18n::{Locale, t};
 use crate::models::blood_pressure::validate_timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -22,12 +23,12 @@ impl ConsciousnessState {
         }
     }
 
-    pub fn label_pl(self) -> &'static str {
+    pub fn label(self, locale: Locale) -> String {
         match self {
-            Self::Preserved => "Zachowana",
-            Self::Impaired => "Zaburzona",
-            Self::Lost => "Utrata przytomności",
-            Self::Unknown => "Nieznana",
+            Self::Preserved => t(locale, "seizure.consciousness.preserved"),
+            Self::Impaired => t(locale, "seizure.consciousness.impaired"),
+            Self::Lost => t(locale, "seizure.consciousness.lost"),
+            Self::Unknown => t(locale, "seizure.consciousness.unknown"),
         }
     }
 
@@ -59,11 +60,11 @@ impl Reporter {
         }
     }
 
-    pub fn label_pl(self) -> &'static str {
+    pub fn label(self, locale: Locale) -> String {
         match self {
-            Self::Patient => "Pacjent",
-            Self::Witness => "Świadek",
-            Self::Both => "Pacjent i świadek",
+            Self::Patient => t(locale, "seizure.reporter.patient"),
+            Self::Witness => t(locale, "seizure.reporter.witness"),
+            Self::Both => t(locale, "seizure.reporter.both"),
         }
     }
 
@@ -125,16 +126,12 @@ impl NewSeizureEntry {
         if let Some(secs) = self.duration_seconds
             && secs > 86_400
         {
-            return Err(CoreError::Validation(
-                "Czas trwania napadu nie może przekraczać 24 godzin (86400 s).".into(),
-            ));
+            return Err(CoreError::validation("err.seizure.duration_range"));
         }
         if let Some(mins) = self.recovery_minutes
             && mins > 2_880
         {
-            return Err(CoreError::Validation(
-                "Czas dochodzenia do siebie nie może przekraczać 48 godzin.".into(),
-            ));
+            return Err(CoreError::validation("err.seizure.recovery_range"));
         }
         Ok(())
     }

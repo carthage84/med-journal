@@ -32,7 +32,7 @@ impl Database {
             |row| row.get(0),
         )?;
         if existing == 0 {
-            return Err(CoreError::NotFound(format!("Pomiar ciśnienia {id}")));
+            return Err(CoreError::not_found("err.not_found.bp", id));
         }
         let entry = build_bp_entry(id.to_string(), input);
         self.upsert_blood_pressure(&entry)?;
@@ -115,7 +115,7 @@ impl Database {
             .conn
             .execute("DELETE FROM blood_pressure_entries WHERE id = ?1", [id])?;
         if affected == 0 {
-            return Err(CoreError::NotFound(format!("Pomiar ciśnienia {id}")));
+            return Err(CoreError::not_found("err.not_found.bp", id));
         }
         Ok(())
     }

@@ -1,14 +1,12 @@
 use crate::error::CoreResult;
-use crate::models::{AppSettings, Arm, Posture, ThemePreference};
+use crate::models::{AppSettings, Arm, LanguagePreference, Posture, ThemePreference};
 use crate::storage::Database;
 use rusqlite::params;
 use std::collections::HashMap;
 
 impl Database {
     pub fn get_settings(&self) -> CoreResult<AppSettings> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT key, value FROM app_settings")?;
+        let mut stmt = self.conn.prepare("SELECT key, value FROM app_settings")?;
         let rows = stmt.query_map([], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
         })?;
@@ -25,6 +23,10 @@ impl Database {
                 .get("theme")
                 .map(|v| ThemePreference::from_db(v))
                 .unwrap_or(defaults.theme),
+            language: map
+                .get("language")
+                .map(|v| LanguagePreference::from_db(v))
+                .unwrap_or(defaults.language),
             default_arm: map
                 .get("default_arm")
                 .map(|v| Arm::from_db(v))
@@ -51,6 +53,7 @@ impl Database {
     pub fn save_settings(&self, settings: &AppSettings) -> CoreResult<AppSettings> {
         let cleaned = AppSettings {
             theme: settings.theme,
+            language: settings.language,
             default_arm: settings.default_arm,
             default_posture: settings.default_posture,
             show_cycle_tracking: settings.show_cycle_tracking,
@@ -60,6 +63,7 @@ impl Database {
 
         let pairs = [
             ("theme", cleaned.theme.as_str().to_string()),
+            ("language", cleaned.language.as_str().to_string()),
             ("default_arm", cleaned.default_arm.as_str().to_string()),
             ("default_posture", cleaned.default_posture.as_str().to_string()),
             (

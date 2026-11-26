@@ -24,7 +24,7 @@ impl Database {
             |row| row.get(0),
         )?;
         if existing == 0 {
-            return Err(CoreError::NotFound(format!("Wpis napadu {id}")));
+            return Err(CoreError::not_found("err.not_found.seizure", id));
         }
         let entry = build_seizure_entry(id.to_string(), input);
         self.upsert_seizure(&entry)?;
@@ -118,7 +118,7 @@ impl Database {
             .conn
             .execute("DELETE FROM seizure_entries WHERE id = ?1", [id])?;
         if affected == 0 {
-            return Err(CoreError::NotFound(format!("Wpis napadu {id}")));
+            return Err(CoreError::not_found("err.not_found.seizure", id));
         }
         Ok(())
     }

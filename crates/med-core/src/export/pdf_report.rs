@@ -1,5 +1,6 @@
 use crate::error::{CoreError, CoreResult};
 use crate::export::ExportOptions;
+use crate::i18n::{Locale, format_duration, t, tf, translate_tag};
 use crate::models::{BloodPressureEntry, DailyLogEntry, Medication, SeizureEntry};
 use crate::storage::Database;
 use crate::storage::stats::{compute_bp_stats, compute_seizure_stats};
@@ -49,6 +50,7 @@ enum DrawOp {
 struct ReportLayout {
     pages: Vec<Vec<DrawOp>>,
     y: f32,
+    locale: Locale,
 }
 
 #[derive(Clone, Copy)]
@@ -60,10 +62,11 @@ struct TextStyle {
 }
 
 impl ReportLayout {
-    fn new() -> Self {
+    fn new(locale: Locale) -> Self {
         Self {
             pages: vec![Vec::new()],
             y: MARGIN_TOP,
+            locale,
         }
     }
 
@@ -92,7 +95,15 @@ impl ReportLayout {
         });
     }
 
-    fn add_text(&mut self, x: f32, y: f32, size: f32, bold: bool, color: (u8, u8, u8), text: impl Into<String>) {
+    fn add_text(
+        &mut self,
+        x: f32,
+        y: f32,
+        size: f32,
+        bold: bool,
+        color: (u8, u8, u8),
+        text: impl Into<String>,
+    ) {
         self.current_ops().push(DrawOp::Text {
             x,
             y,
@@ -107,7 +118,14 @@ impl ReportLayout {
         self.ensure_space(34.0);
         self.y += 8.0;
         self.add_rect(MARGIN_X, self.y - 13.0, CONTENT_W, 20.0, (238, 246, 245));
-        self.add_text(MARGIN_X + 8.0, self.y + 1.0, 11.5, true, (15, 118, 110), title);
+        self.add_text(
+            MARGIN_X + 8.0,
+            self.y + 1.0,
+            11.5,
+            true,
+            (15, 118, 110),
+            title,
+        );
         self.y += 18.0;
     }
 
@@ -122,16 +140,17 @@ impl ReportLayout {
 
     fn render(self) -> CoreResult<Vec<u8>> {
         let font_regular = Font::new(dejavu::sans::regular().to_vec().into(), 0)
-            .ok_or_else(|| CoreError::Export("Nie udało się załadować fontu DejaVu Sans.".into()))?;
+            .ok_or_else(|| CoreError::export("err.export.font_load"))?;
         let font_bold = Font::new(dejavu::sans::bold().to_vec().into(), 0)
-            .ok_or_else(|| CoreError::Export("Nie udało się załadować fontu DejaVu Sans Bold.".into()))?;
+            .ok_or_else(|| CoreError::export("err.export.font_load"))?;
 
         let mut document = Document::new();
         let total_pages = self.pages.len();
+        let footer_text = t(self.locale, "pdf.footer");
 
         for (idx, ops) in self.pages.into_iter().enumerate() {
             let settings = PageSettings::from_wh(PAGE_W, PAGE_H)
-                .ok_or_else(|| CoreError::Export("Nieprawidłowy rozmiar strony A4.".into()))?;
+                .ok_or_else(|| CoreError::export("err.export.page_size"))?;
             let mut page = document.start_page_with(settings);
             let mut surface = page.surface();
 
@@ -150,7 +169,13 @@ impl ReportLayout {
                             surface.draw_path(&path);
                         }
                     }
-                    DrawOp::HLine { x1, x2, y, width, color } => {
+                    DrawOp::HLine {
+                        x1,
+                        x2,
+                        y,
+                        width,
+                        color,
+                    } => {
                         let mut pb = PathBuilder::new();
                         pb.move_to(x1, y);
                         pb.line_to(x2, y);
@@ -168,7 +193,14 @@ impl ReportLayout {
                             surface.draw_path(&path);
                         }
                     }
-                    DrawOp::Text { x, y, size, bold, color, text } => {
+                    DrawOp::Text {
+                        x,
+                        y,
+                        size,
+                        bold,
+                        color,
+                        text,
+                    } => {
                         surface.set_stroke(None);
                         surface.set_fill(Some(make_fill(color)));
                         let font = if bold {
@@ -196,11 +228,18 @@ impl ReportLayout {
                 Point::from_xy(MARGIN_X, footer_y),
                 font_regular.clone(),
                 8.0,
-                "Wygenerowano lokalnie w aplikacji Med Journal — materiał pomocniczy do konsultacji lekarskiej",
+                &footer_text,
                 false,
                 TextDirection::Auto,
             );
-            let page_label = format!("Strona {} / {}", idx + 1, total_pages);
+            let page_label = tf(
+                self.locale,
+                "pdf.page_counter",
+                &[
+                    ("current", &(idx + 1).to_string()),
+                    ("total", &total_pages.to_string()),
+                ],
+            );
             surface.draw_text(
                 Point::from_xy(PAGE_W - MARGIN_X - 58.0, footer_y),
                 font_regular.clone(),
@@ -216,7 +255,7 @@ impl ReportLayout {
 
         document
             .finish()
-            .map_err(|e| CoreError::Export(format!("Błąd generowania PDF: {e:?}")))
+            .map_err(|e| CoreError::export_msg("err.export.pdf_render", format!("{e:?}")))
     }
 }
 
@@ -230,6 +269,7 @@ fn make_fill(color: (u8, u8, u8)) -> Fill {
 
 impl Database {
     pub fn export_pdf(&self, options: &ExportOptions) -> CoreResult<Vec<u8>> {
+        let locale = options.locale;
         let filter = options.date_filter();
         let settings = self.get_settings()?;
         let meds = if options.include_medications {
@@ -253,7 +293,7 @@ impl Database {
             Vec::new()
         };
 
-        let mut layout = ReportLayout::new();
+        let mut layout = ReportLayout::new(locale);
 
         // Title banner
         layout.add_text(
@@ -262,16 +302,16 @@ impl Database {
             17.0,
             true,
             (17, 24, 39),
-            "Med Journal — Raport zdrowotny",
+            t(locale, "pdf.title"),
         );
         layout.y += 16.0;
 
         let generated_at = Local::now().format("%Y-%m-%d %H:%M").to_string();
         let range_label = match (&filter.from, &filter.to) {
-            (Some(f), Some(t)) => format!("{f} — {t}"),
-            (Some(f), None) => format!("od {f}"),
-            (None, Some(t)) => format!("do {t}"),
-            (None, None) => "Wszystkie zapisane dane".to_string(),
+            (Some(f), Some(to_date)) => format!("{f} — {to_date}"),
+            (Some(f), None) => tf(locale, "pdf.range_from", &[("from", f)]),
+            (None, Some(to_date)) => tf(locale, "pdf.range_to", &[("to", to_date)]),
+            (None, None) => t(locale, "pdf.range_all"),
         };
         layout.add_text(
             MARGIN_X,
@@ -279,17 +319,29 @@ impl Database {
             9.0,
             false,
             (75, 85, 99),
-            format!("Zakres: {range_label}   |   Wygenerowano: {generated_at}"),
+            tf(
+                locale,
+                "pdf.meta_line",
+                &[("range", &range_label), ("generated", &generated_at)],
+            ),
         );
         layout.y += 13.0;
 
         if !settings.patient_label.is_empty() || !settings.diagnosis_note.is_empty() {
             let mut info_parts = Vec::new();
             if !settings.patient_label.is_empty() {
-                info_parts.push(format!("Pacjent: {}", settings.patient_label));
+                info_parts.push(tf(
+                    locale,
+                    "pdf.patient_prefix",
+                    &[("value", &settings.patient_label)],
+                ));
             }
             if !settings.diagnosis_note.is_empty() {
-                info_parts.push(format!("Kontekst kliniczny: {}", settings.diagnosis_note));
+                info_parts.push(tf(
+                    locale,
+                    "pdf.diagnosis_prefix",
+                    &[("value", &settings.diagnosis_note)],
+                ));
             }
             layout.add_wrapped_lines(
                 MARGIN_X,
@@ -325,21 +377,33 @@ impl Database {
 }
 
 fn render_medications_section(layout: &mut ReportLayout, meds: &[Medication]) {
-    layout.add_section_heading("1. Przyjmowane leki i dawkowanie");
+    let locale = layout.locale;
+    layout.add_section_heading(&t(locale, "pdf.sec.meds"));
     if meds.is_empty() {
-        layout.add_text(MARGIN_X, layout.y, 9.0, false, (107, 114, 128), "Brak zapisanych leków.");
+        layout.add_text(
+            MARGIN_X,
+            layout.y,
+            9.0,
+            false,
+            (107, 114, 128),
+            t(locale, "pdf.meds.empty"),
+        );
         layout.y += 16.0;
         return;
     }
 
     for med in meds {
         layout.ensure_space(28.0);
-        let status = if med.active { "aktywny" } else { "zakończony" };
+        let status = if med.active {
+            t(locale, "med.status.active")
+        } else {
+            t(locale, "med.status.inactive")
+        };
         let header = format!(
             "• {} — {} ({}) [{}]",
             med.name,
             med.dosage,
-            med.category.label_pl(),
+            med.category.label(locale),
             status
         );
         layout.add_wrapped_lines(
@@ -356,16 +420,16 @@ fn render_medications_section(layout: &mut ReportLayout, meds: &[Medication]) {
 
         let mut details = Vec::new();
         if !med.schedule.is_empty() {
-            details.push(format!("Schemat: {}", med.schedule));
+            details.push(tf(locale, "pdf.meds.schedule", &[("value", &med.schedule)]));
         }
         if let Some(start) = &med.started_at {
-            details.push(format!("Od: {start}"));
+            details.push(tf(locale, "pdf.meds.from", &[("value", start)]));
         }
         if let Some(changed) = &med.changed_at {
-            details.push(format!("Zmiana dawki: {changed}"));
+            details.push(tf(locale, "pdf.meds.changed", &[("value", changed)]));
         }
         if !med.notes.is_empty() {
-            details.push(format!("Uwagi: {}", med.notes));
+            details.push(tf(locale, "pdf.meds.notes", &[("value", &med.notes)]));
         }
         if !details.is_empty() {
             layout.add_wrapped_lines(
@@ -385,7 +449,8 @@ fn render_medications_section(layout: &mut ReportLayout, meds: &[Medication]) {
 }
 
 fn render_bp_section(layout: &mut ReportLayout, entries: &[BloodPressureEntry]) {
-    layout.add_section_heading("2. Dzienniczek ciśnienia tętniczego (PTNT / ESC HBPM)");
+    let locale = layout.locale;
+    layout.add_section_heading(&t(locale, "pdf.sec.bp"));
     if entries.is_empty() {
         layout.add_text(
             MARGIN_X,
@@ -393,21 +458,37 @@ fn render_bp_section(layout: &mut ReportLayout, entries: &[BloodPressureEntry]) 
             9.0,
             false,
             (107, 114, 128),
-            "Brak pomiarów ciśnienia w wybranym zakresie dat.",
+            t(locale, "pdf.bp.empty"),
         );
         layout.y += 16.0;
         return;
     }
 
     let stats = compute_bp_stats(entries);
-    let avg_line = format!(
-        "Liczba pomiarów: {}   |   Średnia: {}/{} mmHg   |   Śr. puls: {} ud./min   |   >=135/85 (próg domowy): {}   |   Arytmia: {}",
-        stats.count,
-        stats.avg_systolic.map(|v| v.to_string()).unwrap_or_else(|| "-".into()),
-        stats.avg_diastolic.map(|v| v.to_string()).unwrap_or_else(|| "-".into()),
-        stats.avg_pulse.map(|v| v.to_string()).unwrap_or_else(|| "-".into()),
-        stats.elevated_home_count,
-        stats.arrhythmia_count,
+    let sys_str = stats
+        .avg_systolic
+        .map(|v| v.to_string())
+        .unwrap_or_else(|| "-".into());
+    let dia_str = stats
+        .avg_diastolic
+        .map(|v| v.to_string())
+        .unwrap_or_else(|| "-".into());
+    let hr_str = stats
+        .avg_pulse
+        .map(|v| v.to_string())
+        .unwrap_or_else(|| "-".into());
+
+    let avg_line = tf(
+        locale,
+        "pdf.bp.kpi",
+        &[
+            ("count", &stats.count.to_string()),
+            ("sys", &sys_str),
+            ("dia", &dia_str),
+            ("hr", &hr_str),
+            ("elevated", &stats.elevated_home_count.to_string()),
+            ("arrhythmia", &stats.arrhythmia_count.to_string()),
+        ],
     );
     layout.add_wrapped_lines(
         MARGIN_X,
@@ -421,13 +502,14 @@ fn render_bp_section(layout: &mut ReportLayout, entries: &[BloodPressureEntry]) 
         &avg_line,
     );
 
+    let none_label = t(locale, "common.none");
     let morning_str = match (stats.morning_avg_systolic, stats.morning_avg_diastolic) {
         (Some(s), Some(d)) => format!("{s}/{d} mmHg"),
-        _ => "brak".into(),
+        _ => none_label.clone(),
     };
     let evening_str = match (stats.evening_avg_systolic, stats.evening_avg_diastolic) {
         (Some(s), Some(d)) => format!("{s}/{d} mmHg"),
-        _ => "brak".into(),
+        _ => none_label,
     };
     layout.add_text(
         MARGIN_X,
@@ -435,19 +517,51 @@ fn render_bp_section(layout: &mut ReportLayout, entries: &[BloodPressureEntry]) 
         8.5,
         false,
         (75, 85, 99),
-        format!("Średnia poranna: {morning_str}   |   Średnia wieczorna: {evening_str}"),
+        tf(
+            locale,
+            "pdf.bp.morning_evening",
+            &[("morning", &morning_str), ("evening", &evening_str)],
+        ),
     );
     layout.y += 14.0;
+
+    let col_dt = t(locale, "pdf.bp.col_dt");
+    let col_period = t(locale, "pdf.bp.col_period");
+    let col_bp = t(locale, "pdf.bp.col_bp");
+    let col_hr = t(locale, "pdf.bp.col_hr");
+    let col_eval = t(locale, "pdf.bp.col_eval");
+    let col_ctx = t(locale, "pdf.bp.col_ctx");
 
     let draw_table_header = |l: &mut ReportLayout| {
         l.add_rect(MARGIN_X, l.y - 10.0, CONTENT_W, 15.0, (243, 244, 246));
         let y = l.y;
-        l.add_text(MARGIN_X + 3.0, y, 8.0, true, (31, 41, 55), "Data i godz.");
-        l.add_text(MARGIN_X + 92.0, y, 8.0, true, (31, 41, 55), "Pora");
-        l.add_text(MARGIN_X + 144.0, y, 8.0, true, (31, 41, 55), "Śr. BP");
-        l.add_text(MARGIN_X + 202.0, y, 8.0, true, (31, 41, 55), "Puls");
-        l.add_text(MARGIN_X + 240.0, y, 8.0, true, (31, 41, 55), "Ocena / Seria");
-        l.add_text(MARGIN_X + 372.0, y, 8.0, true, (31, 41, 55), "Kontekst / Uwagi");
+        l.add_text(MARGIN_X + 3.0, y, 8.0, true, (31, 41, 55), col_dt.clone());
+        l.add_text(
+            MARGIN_X + 92.0,
+            y,
+            8.0,
+            true,
+            (31, 41, 55),
+            col_period.clone(),
+        );
+        l.add_text(MARGIN_X + 144.0, y, 8.0, true, (31, 41, 55), col_bp.clone());
+        l.add_text(MARGIN_X + 202.0, y, 8.0, true, (31, 41, 55), col_hr.clone());
+        l.add_text(
+            MARGIN_X + 240.0,
+            y,
+            8.0,
+            true,
+            (31, 41, 55),
+            col_eval.clone(),
+        );
+        l.add_text(
+            MARGIN_X + 372.0,
+            y,
+            8.0,
+            true,
+            (31, 41, 55),
+            col_ctx.clone(),
+        );
         l.y += 14.0;
     };
 
@@ -465,16 +579,29 @@ fn render_bp_section(layout: &mut ReportLayout, entries: &[BloodPressureEntry]) 
         let dt_short = dt_short.get(..16).unwrap_or(&dt_short);
         let avg_bp = format!("{}/{}", e.avg_systolic, e.avg_diastolic);
         let hr = e.avg_pulse.map(|p| p.to_string()).unwrap_or_else(|| "-".into());
-        let mut status = e.category.label_pl().to_string();
+        let mut status = e.category.label(locale);
         if let (Some(s2), Some(d2)) = (e.systolic_2, e.diastolic_2) {
-            status = format!("{} ({}/{} & {}/{})", short_bp_cat(e.category), e.systolic, e.diastolic, s2, d2);
+            status = format!(
+                "{} ({}/{} & {}/{})",
+                e.category.short_label(locale),
+                e.systolic,
+                e.diastolic,
+                s2,
+                d2
+            );
         }
-        let mut ctx_parts = vec![e.arm.label_pl().to_string()];
+        let mut ctx_parts = vec![e.arm.label(locale)];
         if e.arrhythmia_detected {
-            ctx_parts.push("ARYTMIA".into());
+            ctx_parts.push(t(locale, "pdf.bp.arrhythmia_flag"));
         }
         if !e.symptoms.is_empty() {
-            ctx_parts.push(e.symptoms.join(", "));
+            let translated = e
+                .symptoms
+                .iter()
+                .map(|s| translate_tag(locale, "bp", s))
+                .collect::<Vec<_>>()
+                .join(", ");
+            ctx_parts.push(translated);
         }
         if !e.notes.is_empty() {
             ctx_parts.push(e.notes.clone());
@@ -488,10 +615,24 @@ fn render_bp_section(layout: &mut ReportLayout, entries: &[BloodPressureEntry]) 
             (17, 24, 39)
         };
         layout.add_text(MARGIN_X + 3.0, y, 8.0, false, (31, 41, 55), dt_short);
-        layout.add_text(MARGIN_X + 92.0, y, 8.0, false, (55, 65, 81), e.day_period.label_pl());
+        layout.add_text(
+            MARGIN_X + 92.0,
+            y,
+            8.0,
+            false,
+            (55, 65, 81),
+            e.day_period.label(locale),
+        );
         layout.add_text(MARGIN_X + 144.0, y, 8.2, true, bp_color, avg_bp);
         layout.add_text(MARGIN_X + 202.0, y, 8.0, false, (31, 41, 55), hr);
-        layout.add_text(MARGIN_X + 240.0, y, 7.8, false, (55, 65, 81), truncate_chars(&status, 27));
+        layout.add_text(
+            MARGIN_X + 240.0,
+            y,
+            7.8,
+            false,
+            (55, 65, 81),
+            truncate_chars(&status, 27),
+        );
         layout.add_text(MARGIN_X + 372.0, y, 7.8, false, (75, 85, 99), ctx_text);
         layout.add_hline(y + 4.0, 0.35, (229, 231, 235));
         layout.y += 14.0;
@@ -500,7 +641,8 @@ fn render_bp_section(layout: &mut ReportLayout, entries: &[BloodPressureEntry]) 
 }
 
 fn render_seizures_section(layout: &mut ReportLayout, entries: &[SeizureEntry]) {
-    layout.add_section_heading("3. Dzienniczek napadów padaczkowych (ILAE)");
+    let locale = layout.locale;
+    layout.add_section_heading(&t(locale, "pdf.sec.seizures"));
     if entries.is_empty() {
         layout.add_text(
             MARGIN_X,
@@ -508,7 +650,7 @@ fn render_seizures_section(layout: &mut ReportLayout, entries: &[SeizureEntry]) 
             9.0,
             false,
             (107, 114, 128),
-            "Brak zarejestrowanych napadów w wybranym zakresie dat.",
+            t(locale, "pdf.sz.empty"),
         );
         layout.y += 16.0;
         return;
@@ -517,20 +659,20 @@ fn render_seizures_section(layout: &mut ReportLayout, entries: &[SeizureEntry]) 
     let today = Local::now().date_naive();
     let stats = compute_seizure_stats(entries, today);
     let triggers_summary = if stats.top_triggers.is_empty() {
-        "brak".to_string()
+        t(locale, "common.none")
     } else {
         stats
             .top_triggers
             .iter()
             .take(3)
-            .map(|t| format!("{} ({}x)", t.name, t.count))
+            .map(|tr| format!("{} ({}x)", translate_tag(locale, "trigger", &tr.name), tr.count))
             .collect::<Vec<_>>()
             .join(", ")
     };
     let avg_dur = stats
         .avg_duration_seconds
-        .map(format_duration)
-        .unwrap_or_else(|| "brak danych".into());
+        .map(|s| format_duration(locale, s))
+        .unwrap_or_else(|| t(locale, "common.no_data"));
 
     layout.add_wrapped_lines(
         MARGIN_X,
@@ -541,9 +683,14 @@ fn render_seizures_section(layout: &mut ReportLayout, entries: &[SeizureEntry]) 
             color: (31, 41, 55),
             line_height: 12.0,
         },
-        &format!(
-            "Liczba napadów w zakresie: {}   |   Średni czas trwania: {}   |   Najczęstsze wyzwalacze: {}",
-            stats.total_count, avg_dur, triggers_summary
+        &tf(
+            locale,
+            "pdf.sz.kpi",
+            &[
+                ("count", &stats.total_count.to_string()),
+                ("avg_dur", &avg_dur),
+                ("triggers", &triggers_summary),
+            ],
         ),
     );
     layout.y += 4.0;
@@ -580,11 +727,17 @@ fn render_seizures_section(layout: &mut ReportLayout, entries: &[SeizureEntry]) 
         let dur = e
             .duration_seconds
             .map(|s| {
-                let tag = if e.used_stopwatch { " [stoper]" } else { "" };
-                format!("{}{tag}", format_duration(s))
+                let tag = if e.used_stopwatch {
+                    t(locale, "pdf.sz.stopwatch_tag")
+                } else {
+                    String::new()
+                };
+                format!("{}{tag}", format_duration(locale, s))
             })
-            .unwrap_or_else(|| "nieokreślony".into());
+            .unwrap_or_else(|| t(locale, "common.unspecified"));
 
+        let consciousness_lbl = e.consciousness.label(locale);
+        let reporter_lbl = e.reporter.label(locale);
         layout.add_rect(MARGIN_X, layout.y - 10.0, CONTENT_W, 15.0, (254, 242, 242));
         layout.add_text(
             MARGIN_X + 5.0,
@@ -592,85 +745,98 @@ fn render_seizures_section(layout: &mut ReportLayout, entries: &[SeizureEntry]) 
             8.8,
             true,
             (153, 27, 27),
-            format!(
-                "{dt}  |  Czas: {dur}  |  Świadomość: {}  |  Opis: {}",
-                e.consciousness.label_pl(),
-                e.reporter.label_pl()
+            tf(
+                locale,
+                "pdf.sz.entry_header",
+                &[
+                    ("dt", dt),
+                    ("dur", &dur),
+                    ("consciousness", &consciousness_lbl),
+                    ("reporter", &reporter_lbl),
+                ],
             ),
         );
         layout.y += 14.0;
 
         if !e.seizure_types.is_empty() {
+            let joined = translate_join(locale, "seizure", &e.seizure_types);
             layout.add_wrapped_lines(
                 MARGIN_X + 6.0,
                 92,
                 body_dark,
-                &format!("Objawy/typ: {}", e.seizure_types.join(", ")),
+                &tf(locale, "pdf.sz.types", &[("value", &joined)]),
             );
         }
         if e.aura_present {
             let aura_desc = if e.aura_symptoms.is_empty() {
-                "wystąpiła".to_string()
+                t(locale, "pdf.sz.aura_present")
             } else {
-                e.aura_symptoms.join(", ")
+                translate_join(locale, "aura", &e.aura_symptoms)
             };
             layout.add_wrapped_lines(
                 MARGIN_X + 6.0,
                 92,
                 body_muted,
-                &format!("Aura: {aura_desc}"),
+                &tf(locale, "pdf.sz.aura", &[("value", &aura_desc)]),
             );
         }
         if !e.triggers.is_empty() {
+            let joined = translate_join(locale, "trigger", &e.triggers);
             layout.add_wrapped_lines(
                 MARGIN_X + 6.0,
                 92,
                 body_muted,
-                &format!("Wyzwalacze: {}", e.triggers.join(", ")),
+                &tf(locale, "pdf.sz.triggers", &[("value", &joined)]),
             );
         }
         if !e.post_ictal_symptoms.is_empty() || e.recovery_minutes.is_some() {
             let mut post = Vec::new();
             if !e.post_ictal_symptoms.is_empty() {
-                post.push(e.post_ictal_symptoms.join(", "));
+                post.push(translate_join(locale, "post_ictal", &e.post_ictal_symptoms));
             }
             if let Some(mins) = e.recovery_minutes {
-                post.push(format!("powrót do siebie: {mins} min"));
+                post.push(tf(locale, "pdf.sz.recovery", &[("mins", &mins.to_string())]));
             }
+            let joined = post.join(" | ");
             layout.add_wrapped_lines(
                 MARGIN_X + 6.0,
                 92,
                 body_muted,
-                &format!("Po napadzie: {}", post.join(" | ")),
+                &tf(locale, "pdf.sz.post_ictal", &[("value", &joined)]),
             );
         }
 
         let mut safety = Vec::new();
         if e.injury_occurred {
             let d = if e.injury_details.is_empty() {
-                "Uraz: tak".into()
+                t(locale, "pdf.sz.injury_yes")
             } else {
-                format!("Uraz: {}", e.injury_details)
+                tf(locale, "pdf.sz.injury_detail", &[("value", &e.injury_details)])
             };
             safety.push(d);
         }
         if e.rescue_med_given {
             let d = if e.rescue_med_details.is_empty() {
-                "Podano lek doraźny".into()
+                t(locale, "pdf.sz.rescue_yes")
             } else {
-                format!("Lek doraźny: {}", e.rescue_med_details)
+                tf(
+                    locale,
+                    "pdf.sz.rescue_detail",
+                    &[("value", &e.rescue_med_details)],
+                )
             };
             safety.push(d);
         }
         if e.emergency_called {
-            safety.push("Wezwano pogotowie".into());
+            safety.push(t(locale, "pdf.sz.emergency_yes"));
         }
         if !safety.is_empty() {
+            let joined = safety.join(" | ");
             layout.add_wrapped_lines(
                 MARGIN_X + 6.0,
                 92,
                 body_warn,
-                &format!("Bezpieczeństwo: {}", safety.join(" | ")),
+                &tf(locale, "pdf.sz.safety", &[("value", &joined)]),
             );
         }
         if !e.notes.is_empty() {
@@ -678,7 +844,7 @@ fn render_seizures_section(layout: &mut ReportLayout, entries: &[SeizureEntry]) 
                 MARGIN_X + 6.0,
                 92,
                 body_note,
-                &format!("Notatki: {}", e.notes),
+                &tf(locale, "pdf.sz.notes", &[("value", &e.notes)]),
             );
         }
         layout.y += 6.0;
@@ -686,7 +852,8 @@ fn render_seizures_section(layout: &mut ReportLayout, entries: &[SeizureEntry]) 
 }
 
 fn render_daily_logs_section(layout: &mut ReportLayout, logs: &[DailyLogEntry]) {
-    layout.add_section_heading("4. Dziennik codzienny (leki, sen, skutki uboczne, cykl)");
+    let locale = layout.locale;
+    layout.add_section_heading(&t(locale, "pdf.sec.daily"));
     if logs.is_empty() {
         layout.add_text(
             MARGIN_X,
@@ -694,7 +861,7 @@ fn render_daily_logs_section(layout: &mut ReportLayout, logs: &[DailyLogEntry]) 
             9.0,
             false,
             (107, 114, 128),
-            "Brak wpisów dziennych w wybranym zakresie dat.",
+            t(locale, "pdf.dl.empty"),
         );
         layout.y += 16.0;
         return;
@@ -702,34 +869,40 @@ fn render_daily_logs_section(layout: &mut ReportLayout, logs: &[DailyLogEntry]) 
 
     for log in logs {
         layout.ensure_space(26.0);
-        let mut parts = vec![
-            format!("Leki: {}", if log.meds_taken { "przyjęte" } else { "POMINIĘTE" }),
-        ];
+        let mut parts = vec![if log.meds_taken {
+            t(locale, "pdf.dl.meds_taken")
+        } else {
+            t(locale, "pdf.dl.meds_missed")
+        }];
         if !log.missed_meds_note.is_empty() {
             parts.push(format!("({})", log.missed_meds_note));
         }
         if let Some(h) = log.sleep_hours {
             let q = log
                 .sleep_quality
-                .map(|sq| format!(" ({})", sq.label_pl()))
+                .map(|sq| format!(" ({})", sq.label(locale)))
                 .unwrap_or_default();
-            parts.push(format!("Sen: {h:.1} h{q}"));
+            let val = format!("{h:.1} h{q}");
+            parts.push(tf(locale, "pdf.dl.sleep", &[("value", &val)]));
         } else if let Some(sq) = log.sleep_quality {
-            parts.push(format!("Sen: {}", sq.label_pl()));
+            let val = sq.label(locale);
+            parts.push(tf(locale, "pdf.dl.sleep", &[("value", &val)]));
         }
         if let Some(stress) = log.stress_level {
-            parts.push(format!("Stres: {stress}/5"));
+            parts.push(tf(locale, "pdf.dl.stress", &[("value", &stress.to_string())]));
         }
         if let Some(phase) = log.cycle_phase
             && phase != crate::models::CyclePhase::None
         {
-            parts.push(format!("Cykl: {}", phase.label_pl()));
+            let val = phase.label(locale);
+            parts.push(tf(locale, "pdf.dl.cycle", &[("value", &val)]));
         }
         if !log.side_effects.is_empty() {
-            parts.push(format!("Skutki uboczne: {}", log.side_effects.join(", ")));
+            let val = translate_join(locale, "side_effect", &log.side_effects);
+            parts.push(tf(locale, "pdf.dl.side_effects", &[("value", &val)]));
         }
         if !log.notes.is_empty() {
-            parts.push(format!("Uwagi: {}", log.notes));
+            parts.push(tf(locale, "pdf.dl.notes", &[("value", &log.notes)]));
         }
 
         layout.add_wrapped_lines(
@@ -748,27 +921,12 @@ fn render_daily_logs_section(layout: &mut ReportLayout, logs: &[DailyLogEntry]) 
     }
 }
 
-fn short_bp_cat(cat: crate::classification::BpCategory) -> &'static str {
-    use crate::classification::BpCategory;
-    match cat {
-        BpCategory::Hypotension => "Niedociśn.",
-        BpCategory::Optimal => "Optymalne",
-        BpCategory::Normal => "Prawidłowe",
-        BpCategory::HighNormal => "Wys. praw.",
-        BpCategory::HypertensionGrade1 => "Nadciśn. I",
-        BpCategory::HypertensionGrade2 => "Nadciśn. II",
-        BpCategory::HypertensionGrade3 => "Nadciśn. III",
-    }
-}
-
-fn format_duration(secs: u32) -> String {
-    let m = secs / 60;
-    let s = secs % 60;
-    if m > 0 {
-        format!("{m} min {s:02} s")
-    } else {
-        format!("{s} s")
-    }
+fn translate_join(locale: Locale, ns: &str, items: &[String]) -> String {
+    items
+        .iter()
+        .map(|s| translate_tag(locale, ns, s))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn truncate_chars(text: &str, max_chars: usize) -> String {

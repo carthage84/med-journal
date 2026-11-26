@@ -1,3 +1,4 @@
+use crate::i18n::{Locale, t};
 use serde::{Deserialize, Serialize};
 
 /// Blood pressure category according to ESC/ESH & PTNT guidelines
@@ -37,16 +38,30 @@ impl BpCategory {
         Self::Optimal
     }
 
-    pub fn label_pl(self) -> &'static str {
-        match self {
-            Self::Hypotension => "Niedociśnienie",
-            Self::Optimal => "Optymalne",
-            Self::Normal => "Prawidłowe",
-            Self::HighNormal => "Wysokie prawidłowe",
-            Self::HypertensionGrade1 => "Nadciśnienie (próg domowy / I st.)",
-            Self::HypertensionGrade2 => "Nadciśnienie II st.",
-            Self::HypertensionGrade3 => "Nadciśnienie III st.",
-        }
+    pub fn label(self, locale: Locale) -> String {
+        let key = match self {
+            Self::Hypotension => "bp.category.hypotension",
+            Self::Optimal => "bp.category.optimal",
+            Self::Normal => "bp.category.normal",
+            Self::HighNormal => "bp.category.high_normal",
+            Self::HypertensionGrade1 => "bp.category.hypertension_grade1",
+            Self::HypertensionGrade2 => "bp.category.hypertension_grade2",
+            Self::HypertensionGrade3 => "bp.category.hypertension_grade3",
+        };
+        t(locale, key)
+    }
+
+    pub fn short_label(self, locale: Locale) -> String {
+        let key = match self {
+            Self::Hypotension => "bp.category_short.hypotension",
+            Self::Optimal => "bp.category_short.optimal",
+            Self::Normal => "bp.category_short.normal",
+            Self::HighNormal => "bp.category_short.high_normal",
+            Self::HypertensionGrade1 => "bp.category_short.hypertension_grade1",
+            Self::HypertensionGrade2 => "bp.category_short.hypertension_grade2",
+            Self::HypertensionGrade3 => "bp.category_short.hypertension_grade3",
+        };
+        t(locale, key)
     }
 
     pub fn is_elevated_home(self) -> bool {

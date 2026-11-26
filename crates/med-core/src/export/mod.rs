@@ -2,6 +2,7 @@ pub mod csv_export;
 pub mod json_backup;
 pub mod pdf_report;
 
+use crate::i18n::Locale;
 use crate::models::DateRangeFilter;
 use serde::{Deserialize, Serialize};
 
@@ -13,6 +14,8 @@ pub struct ExportOptions {
     pub include_seizures: bool,
     pub include_daily_logs: bool,
     pub include_medications: bool,
+    #[serde(default)]
+    pub locale: Locale,
 }
 
 impl Default for ExportOptions {
@@ -24,6 +27,7 @@ impl Default for ExportOptions {
             include_seizures: true,
             include_daily_logs: true,
             include_medications: true,
+            locale: Locale::En,
         }
     }
 }

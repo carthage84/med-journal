@@ -67,10 +67,10 @@ impl Database {
     ) -> CoreResult<ImportSummary> {
         let bundle: BackupBundle = serde_json::from_str(json_content)?;
         if bundle.schema_version == 0 || bundle.schema_version > BACKUP_SCHEMA_VERSION {
-            return Err(CoreError::Validation(format!(
-                "Nieobsługiwana wersja pliku kopii zapasowej: {}.",
-                bundle.schema_version
-            )));
+            return Err(CoreError::validation_params(
+                "err.backup.unsupported_version",
+                vec![("version", bundle.schema_version.to_string())],
+            ));
         }
 
         // Validate all entries before writing anything.

@@ -1,4 +1,5 @@
 use crate::error::{CoreError, CoreResult};
+use crate::i18n::{Locale, t};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -21,12 +22,12 @@ impl MedicationCategory {
         }
     }
 
-    pub fn label_pl(self) -> &'static str {
+    pub fn label(self, locale: Locale) -> String {
         match self {
-            Self::BloodPressure => "Nadciśnienie",
-            Self::Epilepsy => "Przeciwpadaczkowy",
-            Self::Rescue => "Doraźny (ratunkowy)",
-            Self::Other => "Inny",
+            Self::BloodPressure => t(locale, "med.category.blood_pressure"),
+            Self::Epilepsy => t(locale, "med.category.epilepsy"),
+            Self::Rescue => t(locale, "med.category.rescue"),
+            Self::Other => t(locale, "med.category.other"),
         }
     }
 
@@ -68,22 +69,19 @@ pub struct NewMedication {
 impl NewMedication {
     pub fn validate(&self) -> CoreResult<()> {
         if self.name.trim().is_empty() {
-            return Err(CoreError::Validation(
-                "Nazwa leku nie może być pusta.".into(),
-            ));
+            return Err(CoreError::validation("err.med.name_empty"));
         }
         if self.dosage.trim().is_empty() {
-            return Err(CoreError::Validation(
-                "Dawka leku nie może być pusta.".into(),
-            ));
+            return Err(CoreError::validation("err.med.dosage_empty"));
         }
         for date in [&self.started_at, &self.changed_at].into_iter().flatten() {
             if !date.trim().is_empty()
                 && chrono::NaiveDate::parse_from_str(date.trim(), "%Y-%m-%d").is_err()
             {
-                return Err(CoreError::Validation(format!(
-                    "Nieprawidłowy format daty leku: '{date}'. Oczekiwano RRRR-MM-DD."
-                )));
+                return Err(CoreError::validation_params(
+                    "err.med.date_format",
+                    vec![("value", date.clone())],
+                ));
             }
         }
         Ok(())
