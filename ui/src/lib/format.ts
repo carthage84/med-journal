@@ -1,3 +1,4 @@
+import { getActiveLocale, t } from './i18n/index.svelte';
 import type {
   BpCategory,
   ConsciousnessState,
@@ -38,25 +39,30 @@ export function suggestDayPeriod(dateTimeStr: string): DayPeriod {
   return 'night';
 }
 
-export function formatDateTimePl(iso: string): string {
+export function formatDateTime(iso: string): string {
   if (!iso) return '—';
   const [date, time = ''] = iso.split('T');
   const [y, m, d] = date.split('-');
   const hm = time.slice(0, 5);
-  return d && m && y ? `${d}.${m}.${y} ${hm}`.trim() : iso;
+  if (!d || !m || !y) return iso;
+  if (getActiveLocale() === 'pl') {
+    return `${d}.${m}.${y} ${hm}`.trim();
+  }
+  return `${y}-${m}-${d} ${hm}`.trim();
 }
 
-export function formatDatePl(iso: string): string {
+export function formatDate(iso: string): string {
   const [y, m, d] = iso.split('-');
-  return d && m && y ? `${d}.${m}.${y}` : iso;
+  if (!d || !m || !y) return iso;
+  return getActiveLocale() === 'pl' ? `${d}.${m}.${y}` : `${y}-${m}-${d}`;
 }
 
 export function formatDuration(seconds: number | null): string {
-  if (seconds == null) return 'nieokreślony';
+  if (seconds == null) return t('duration.unspecified');
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;
-  if (m === 0) return `${s} s`;
-  return `${m} min ${pad2(s)} s`;
+  if (m === 0) return t('duration.sec', { s });
+  return t('duration.min_sec', { m, s: pad2(s) });
 }
 
 export function formatClock(seconds: number): string {
@@ -66,22 +72,7 @@ export function formatClock(seconds: number): string {
 }
 
 export function bpCategoryLabel(cat: BpCategory): string {
-  switch (cat) {
-    case 'hypotension':
-      return 'Niedociśnienie';
-    case 'optimal':
-      return 'Optymalne';
-    case 'normal':
-      return 'Prawidłowe';
-    case 'high_normal':
-      return 'Wysokie prawidłowe';
-    case 'hypertension_grade1':
-      return 'Próg domowy / I st.';
-    case 'hypertension_grade2':
-      return 'Nadciśnienie II st.';
-    case 'hypertension_grade3':
-      return 'Nadciśnienie III st.';
-  }
+  return t(`bp.category.${cat}`);
 }
 
 export function bpCategoryTone(cat: BpCategory): 'ok' | 'warn' | 'danger' | 'info' {
@@ -101,83 +92,29 @@ export function bpCategoryTone(cat: BpCategory): 'ok' | 'warn' | 'danger' | 'inf
 }
 
 export function dayPeriodLabel(p: DayPeriod): string {
-  switch (p) {
-    case 'morning':
-      return 'Rano';
-    case 'afternoon':
-      return 'Popołudnie';
-    case 'evening':
-      return 'Wieczór';
-    case 'night':
-      return 'Noc';
-  }
+  return t(`bp.period.${p}`);
 }
 
 export function consciousnessLabel(c: ConsciousnessState): string {
-  switch (c) {
-    case 'preserved':
-      return 'Zachowana';
-    case 'impaired':
-      return 'Zaburzona';
-    case 'lost':
-      return 'Utrata przytomności';
-    case 'unknown':
-      return 'Nieznana';
-  }
+  return t(`seizure.consciousness.${c}`);
 }
 
 export function reporterLabel(r: Reporter): string {
-  switch (r) {
-    case 'patient':
-      return 'Pacjent';
-    case 'witness':
-      return 'Świadek';
-    case 'both':
-      return 'Pacjent i świadek';
-  }
+  return t(`seizure.reporter.${r}`);
 }
 
 export function sleepQualityLabel(q: SleepQuality | null): string {
-  switch (q) {
-    case 'poor':
-      return 'Zła';
-    case 'fair':
-      return 'Średnia';
-    case 'good':
-      return 'Dobra';
-    case 'very_good':
-      return 'Bardzo dobra';
-    default:
-      return '—';
-  }
+  if (!q) return '—';
+  return t(`daily.sleep.${q}`);
 }
 
 export function cyclePhaseLabel(p: CyclePhase | null): string {
-  switch (p) {
-    case 'menstruation':
-      return 'Miesiączka';
-    case 'follicular':
-      return 'Faza folikularna';
-    case 'ovulation':
-      return 'Owulacja';
-    case 'luteal':
-      return 'Faza lutealna';
-    default:
-      return 'Nie dotyczy';
-  }
+  if (!p) return t('daily.cycle.none');
+  return t(`daily.cycle.${p}`);
 }
 
 export function medCategoryLabel(c: MedicationCategory): string {
-  switch (c) {
-    case 'blood_pressure':
-      return 'Nadciśnienie';
-    case 'epilepsy':
-      return 'Przeciwpadaczkowy';
-    case 'rescue':
-      return 'Doraźny (ratunkowy)';
-    case 'other':
-      return 'Inny';
-  }
+  return t(`meds.category.${c}`);
 }
 
 export function formatBytes(bytes: number): string {

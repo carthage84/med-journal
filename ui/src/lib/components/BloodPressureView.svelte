@@ -4,12 +4,13 @@
     bpCategoryLabel,
     bpCategoryTone,
     dayPeriodLabel,
-    formatDateTimePl,
+    formatDateTime,
     nowLocalInput,
     suggestDayPeriod,
   } from '../format';
+  import { t, tagLabel } from '../i18n/index.svelte';
   import {
-    BP_SYMPTOM_PRESETS,
+    BP_SYMPTOM_KEYS,
     type AppSettings,
     type Arm,
     type BloodPressureEntry,
@@ -101,7 +102,7 @@
     const p1 = pulse.trim() ? Number.parseInt(pulse, 10) : null;
 
     if (Number.isNaN(s1) || Number.isNaN(d1)) {
-      errorMsg = 'Podaj poprawne wartości ciśnienia skurczowego (SYS) i rozkurczowego (DIA).';
+      errorMsg = t('bp.err_required');
       return;
     }
 
@@ -128,7 +129,7 @@
         notes,
       });
       resetForm();
-      await onChanged('Zapisano pomiar ciśnienia.');
+      await onChanged(t('bp.saved_notice'));
     } catch (err) {
       errorMsg = String(err);
     } finally {
@@ -141,20 +142,20 @@
     const id = deleteTarget.id;
     deleteTarget = null;
     await api.deleteBloodPressure(id);
-    await onChanged('Usunięto pomiar ciśnienia.');
+    await onChanged(t('bp.deleted_notice'));
   }
 </script>
 
 <div class="stack">
   <form class="card stack" onsubmit={handleSubmit} aria-labelledby="bp-form-heading">
     <div class="row-between">
-      <h2 id="bp-form-heading" class="section-title">Nowy pomiar ciśnienia</h2>
-      <span class="muted">PTNT / ESC</span>
+      <h2 id="bp-form-heading" class="section-title">{t('bp.form_title')}</h2>
+      <span class="muted">{t('bp.guideline')}</span>
     </div>
 
     <div class="grid-3">
       <div class="field">
-        <label for="bp-sys">SYS (górne) *</label>
+        <label for="bp-sys">{t('bp.sys_label')}</label>
         <input
           id="bp-sys"
           name="systolic"
@@ -169,7 +170,7 @@
         />
       </div>
       <div class="field">
-        <label for="bp-dia">DIA (dolne) *</label>
+        <label for="bp-dia">{t('bp.dia_label')}</label>
         <input
           id="bp-dia"
           name="diastolic"
@@ -184,7 +185,7 @@
         />
       </div>
       <div class="field">
-        <label for="bp-hr">Puls</label>
+        <label for="bp-hr">{t('bp.hr_label')}</label>
         <input
           id="bp-hr"
           name="pulse"
@@ -200,15 +201,15 @@
 
     <label class="check-row">
       <input type="checkbox" bind:checked={showSecondReading} />
-      <span>Dodaj 2. pomiar w serii (odstęp 1–2 min, wylicza średnią)</span>
+      <span>{t('bp.second_reading_toggle')}</span>
     </label>
 
     {#if showSecondReading}
       <fieldset class="stack-sm">
-        <legend>2. pomiar w serii</legend>
+        <legend>{t('bp.second_reading_legend')}</legend>
         <div class="grid-3">
           <div class="field">
-            <label for="bp-sys2">SYS 2</label>
+            <label for="bp-sys2">{t('bp.sys2_label')}</label>
             <input
               id="bp-sys2"
               type="text"
@@ -219,7 +220,7 @@
             />
           </div>
           <div class="field">
-            <label for="bp-dia2">DIA 2</label>
+            <label for="bp-dia2">{t('bp.dia2_label')}</label>
             <input
               id="bp-dia2"
               type="text"
@@ -230,7 +231,7 @@
             />
           </div>
           <div class="field">
-            <label for="bp-hr2">Puls 2</label>
+            <label for="bp-hr2">{t('bp.hr2_label')}</label>
             <input
               id="bp-hr2"
               type="text"
@@ -242,14 +243,14 @@
           </div>
         </div>
         {#if liveAvg}
-          <p class="muted">Średnia serii: <strong>{liveAvg.sys}/{liveAvg.dia} mmHg</strong></p>
+          <p class="muted">{t('bp.series_mean')} <strong>{liveAvg.sys}/{liveAvg.dia} mmHg</strong></p>
         {/if}
       </fieldset>
     {/if}
 
     <div class="grid-2">
       <div class="field">
-        <label for="bp-dt">Data i godzina</label>
+        <label for="bp-dt">{t('bp.datetime')}</label>
         <input
           id="bp-dt"
           type="datetime-local"
@@ -259,81 +260,81 @@
         />
       </div>
       <div class="field">
-        <label for="bp-period">Pora dnia</label>
+        <label for="bp-period">{t('bp.day_period')}</label>
         <select id="bp-period" bind:value={dayPeriod}>
-          <option value="morning">Rano</option>
-          <option value="afternoon">Popołudnie</option>
-          <option value="evening">Wieczór</option>
-          <option value="night">Noc</option>
+          <option value="morning">{t('bp.period.morning')}</option>
+          <option value="afternoon">{t('bp.period.afternoon')}</option>
+          <option value="evening">{t('bp.period.evening')}</option>
+          <option value="night">{t('bp.period.night')}</option>
         </select>
       </div>
     </div>
 
     <details class="panel">
-      <summary>Kontekst pomiaru, objawy i notatki</summary>
+      <summary>{t('bp.context_summary')}</summary>
       <div class="stack">
         <fieldset>
-          <legend>Relacja do leków</legend>
+          <legend>{t('bp.med_rel_legend')}</legend>
           <div class="radio-group">
             <label class="radio-pill">
               <input type="radio" name="med_rel" value="before_meds" bind:group={medRelation} />
-              <span>Przed lekami</span>
+              <span>{t('bp.med_rel.before_meds')}</span>
             </label>
             <label class="radio-pill">
               <input type="radio" name="med_rel" value="after_meds" bind:group={medRelation} />
-              <span>Po lekach</span>
+              <span>{t('bp.med_rel.after_meds')}</span>
             </label>
             <label class="radio-pill">
               <input type="radio" name="med_rel" value="not_applicable" bind:group={medRelation} />
-              <span>Nie dotyczy</span>
+              <span>{t('bp.med_rel.not_applicable')}</span>
             </label>
           </div>
         </fieldset>
 
         <div class="grid-2">
           <div class="field">
-            <label for="bp-arm">Ramię</label>
+            <label for="bp-arm">{t('bp.arm')}</label>
             <select id="bp-arm" bind:value={arm}>
-              <option value="left">Lewe</option>
-              <option value="right">Prawe</option>
+              <option value="left">{t('bp.arm.left')}</option>
+              <option value="right">{t('bp.arm.right')}</option>
             </select>
           </div>
           <div class="field">
-            <label for="bp-posture">Pozycja</label>
+            <label for="bp-posture">{t('bp.posture')}</label>
             <select id="bp-posture" bind:value={posture}>
-              <option value="sitting">Siedząca</option>
-              <option value="lying">Leżąca</option>
-              <option value="standing">Stojąca</option>
+              <option value="sitting">{t('bp.posture.sitting')}</option>
+              <option value="lying">{t('bp.posture.lying')}</option>
+              <option value="standing">{t('bp.posture.standing')}</option>
             </select>
           </div>
         </div>
 
         <label class="check-row">
           <input type="checkbox" bind:checked={arrhythmiaDetected} />
-          <span>Aparat wykrył nieregularny puls / arytmię</span>
+          <span>{t('bp.arrhythmia_check')}</span>
         </label>
 
         <fieldset>
-          <legend>Objawy / czynniki</legend>
+          <legend>{t('bp.symptoms_legend')}</legend>
           <div class="chip-group">
-            {#each BP_SYMPTOM_PRESETS as sym}
+            {#each BP_SYMPTOM_KEYS as symKey}
               <button
                 type="button"
                 class="chip"
-                aria-pressed={symptoms.includes(sym)}
-                onclick={() => toggleSymptom(sym)}
+                aria-pressed={symptoms.includes(symKey)}
+                onclick={() => toggleSymptom(symKey)}
               >
-                {sym}
+                {tagLabel('bp', symKey)}
               </button>
             {/each}
           </div>
         </fieldset>
 
         <div class="field">
-          <label for="bp-notes">Notatka</label>
+          <label for="bp-notes">{t('bp.notes')}</label>
           <textarea
             id="bp-notes"
-            placeholder="Np. po 5 min odpoczynku, przed śniadaniem..."
+            placeholder={t('bp.notes_placeholder')}
             bind:value={notes}
           ></textarea>
         </div>
@@ -345,17 +346,17 @@
     {/if}
 
     <button type="submit" class="btn btn-primary btn-block" disabled={saving}>
-      {saving ? 'Zapisywanie…' : 'Zapisz pomiar'}
+      {saving ? t('bp.saving') : t('bp.save_btn')}
     </button>
   </form>
 
   <BpChart {entries} />
 
-  <section class="stack-sm" aria-label="Historia pomiarów ciśnienia">
-    <h2 class="section-title">Historia pomiarów ({entries.length})</h2>
+  <section class="stack-sm" aria-label={t('bp.history_aria')}>
+    <h2 class="section-title">{t('bp.history_title', { count: entries.length })}</h2>
     {#if entries.length === 0}
       <div class="card">
-        <p class="muted">Brak pomiarów. Dodaj pierwszy wynik powyżej.</p>
+        <p class="muted">{t('bp.history_empty')}</p>
       </div>
     {:else}
       {#each entries as entry (entry.id)}
@@ -365,7 +366,7 @@
               <span class="kpi-value">{entry.avg_systolic}/{entry.avg_diastolic}</span>
               <span class="muted"> mmHg</span>
               {#if entry.avg_pulse}
-                <span class="muted"> · {entry.avg_pulse} ud./min</span>
+                <span class="muted"> · {entry.avg_pulse} {t('bp.unit_hr')}</span>
               {/if}
             </div>
             <span class={`badge badge-${bpCategoryTone(entry.category)}`}>
@@ -374,29 +375,34 @@
           </div>
 
           <div class="row-between muted">
-            <span>{formatDateTimePl(entry.measured_at)} · {dayPeriodLabel(entry.day_period)}</span>
+            <span>{formatDateTime(entry.measured_at)} · {dayPeriodLabel(entry.day_period)}</span>
             <button
               type="button"
               class="btn btn-ghost"
               onclick={() => (deleteTarget = entry)}
-              aria-label={`Usuń pomiar z ${formatDateTimePl(entry.measured_at)}`}
+              aria-label={t('bp.delete_aria', { date: formatDateTime(entry.measured_at) })}
             >
-              Usuń
+              {t('dialog.delete')}
             </button>
           </div>
 
           {#if entry.systolic_2 && entry.diastolic_2}
             <p class="muted" style="font-size: 0.82rem">
-              Seria: {entry.systolic}/{entry.diastolic} oraz {entry.systolic_2}/{entry.diastolic_2}
+              {t('bp.series_detail', {
+                s1: entry.systolic,
+                d1: entry.diastolic,
+                s2: entry.systolic_2,
+                d2: entry.diastolic_2,
+              })}
             </p>
           {/if}
 
           <div class="row">
             {#if entry.arrhythmia_detected}
-              <span class="badge badge-danger">Arytmia</span>
+              <span class="badge badge-danger">{t('bp.arrhythmia_badge')}</span>
             {/if}
             {#each entry.symptoms as sym}
-              <span class="badge badge-neutral">{sym}</span>
+              <span class="badge badge-neutral">{tagLabel('bp', sym)}</span>
             {/each}
           </div>
 
@@ -411,9 +417,13 @@
 
 <ConfirmDialog
   open={deleteTarget !== null}
-  title="Usunąć pomiar ciśnienia?"
+  title={t('bp.delete_title')}
   message={deleteTarget
-    ? `Pomiar ${deleteTarget.avg_systolic}/${deleteTarget.avg_diastolic} mmHg z ${formatDateTimePl(deleteTarget.measured_at)} zostanie trwale usunięty.`
+    ? t('bp.delete_message', {
+        sys: deleteTarget.avg_systolic,
+        dia: deleteTarget.avg_diastolic,
+        date: formatDateTime(deleteTarget.measured_at),
+      })
     : ''}
   onConfirm={confirmDelete}
   onCancel={() => (deleteTarget = null)}

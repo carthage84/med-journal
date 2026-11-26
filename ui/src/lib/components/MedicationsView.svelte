@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api } from '../api';
-  import { formatDatePl, medCategoryLabel } from '../format';
+  import { formatDate, medCategoryLabel } from '../format';
+  import { t } from '../i18n/index.svelte';
   import type { Medication, MedicationCategory } from '../types';
   import ConfirmDialog from './ConfirmDialog.svelte';
 
@@ -26,7 +27,7 @@
     e.preventDefault();
     errorMsg = '';
     if (!name.trim() || !dosage.trim()) {
-      errorMsg = 'Podaj nazwę leku i dawkę.';
+      errorMsg = t('meds.err_required');
       return;
     }
     saving = true;
@@ -47,7 +48,7 @@
       startedAt = '';
       changedAt = '';
       notes = '';
-      await onChanged('Dodano lek do listy.');
+      await onChanged(t('meds.added_notice'));
     } catch (err) {
       errorMsg = String(err);
     } finally {
@@ -66,7 +67,7 @@
       changed_at: med.changed_at,
       notes: med.notes,
     });
-    await onChanged(med.active ? 'Oznaczono lek jako zakończony.' : 'Przywrócono lek jako aktywny.');
+    await onChanged(med.active ? t('meds.stopped_notice') : t('meds.activated_notice'));
   }
 
   async function confirmDelete() {
@@ -74,55 +75,77 @@
     const id = deleteTarget.id;
     deleteTarget = null;
     await api.deleteMedication(id);
-    await onChanged('Usunięto lek z listy.');
+    await onChanged(t('meds.deleted_notice'));
   }
 </script>
 
 <div class="stack">
   <form class="card stack" onsubmit={handleSubmit} aria-labelledby="med-form-heading">
-    <h2 id="med-form-heading" class="section-title">Dodaj lek (do raportu dla lekarza)</h2>
+    <h2 id="med-form-heading" class="section-title">{t('meds.form_title')}</h2>
 
     <div class="grid-2">
       <div class="field">
-        <label for="med-name">Nazwa leku *</label>
-        <input id="med-name" type="text" required placeholder="np. Levetiracetam" bind:value={name} />
+        <label for="med-name">{t('meds.name')}</label>
+        <input
+          id="med-name"
+          type="text"
+          required
+          placeholder={t('meds.name_placeholder')}
+          bind:value={name}
+        />
       </div>
       <div class="field">
-        <label for="med-dosage">Dawka *</label>
-        <input id="med-dosage" type="text" required placeholder="np. 500 mg" bind:value={dosage} />
+        <label for="med-dosage">{t('meds.dosage')}</label>
+        <input
+          id="med-dosage"
+          type="text"
+          required
+          placeholder={t('meds.dosage_placeholder')}
+          bind:value={dosage}
+        />
       </div>
     </div>
 
     <div class="grid-2">
       <div class="field">
-        <label for="med-cat">Kategoria</label>
+        <label for="med-cat">{t('meds.category')}</label>
         <select id="med-cat" bind:value={category}>
-          <option value="epilepsy">Przeciwpadaczkowy</option>
-          <option value="blood_pressure">Nadciśnienie</option>
-          <option value="rescue">Doraźny (ratunkowy)</option>
-          <option value="other">Inny</option>
+          <option value="epilepsy">{t('meds.category.epilepsy')}</option>
+          <option value="blood_pressure">{t('meds.category.blood_pressure')}</option>
+          <option value="rescue">{t('meds.category.rescue')}</option>
+          <option value="other">{t('meds.category.other')}</option>
         </select>
       </div>
       <div class="field">
-        <label for="med-sched">Pory przyjmowania</label>
-        <input id="med-sched" type="text" placeholder="np. rano i wieczorem" bind:value={schedule} />
+        <label for="med-sched">{t('meds.schedule')}</label>
+        <input
+          id="med-sched"
+          type="text"
+          placeholder={t('meds.schedule_placeholder')}
+          bind:value={schedule}
+        />
       </div>
     </div>
 
     <div class="grid-2">
       <div class="field">
-        <label for="med-start">Stosowany od</label>
+        <label for="med-start">{t('meds.started_at')}</label>
         <input id="med-start" type="date" bind:value={startedAt} />
       </div>
       <div class="field">
-        <label for="med-chg">Ostatnia zmiana dawki</label>
+        <label for="med-chg">{t('meds.changed_at')}</label>
         <input id="med-chg" type="date" bind:value={changedAt} />
       </div>
     </div>
 
     <div class="field">
-      <label for="med-notes">Uwagi</label>
-      <input id="med-notes" type="text" placeholder="Opcjonalne uwagi o tolerancji" bind:value={notes} />
+      <label for="med-notes">{t('meds.notes')}</label>
+      <input
+        id="med-notes"
+        type="text"
+        placeholder={t('meds.notes_placeholder')}
+        bind:value={notes}
+      />
     </div>
 
     {#if errorMsg}
@@ -130,15 +153,15 @@
     {/if}
 
     <button type="submit" class="btn btn-primary btn-block" disabled={saving}>
-      {saving ? 'Dodawanie…' : 'Dodaj lek'}
+      {saving ? t('meds.adding') : t('meds.add_btn')}
     </button>
   </form>
 
-  <section class="stack-sm" aria-label="Lista zapisanych leków">
-    <h2 class="section-title">Twoje leki ({medications.length})</h2>
+  <section class="stack-sm" aria-label={t('meds.list_aria')}>
+    <h2 class="section-title">{t('meds.list_title', { count: medications.length })}</h2>
     {#if medications.length === 0}
       <div class="card">
-        <p class="muted">Brak zapisanych leków. Dodaj aktualne leczenie, aby uwzględnić je w raporcie PDF.</p>
+        <p class="muted">{t('meds.list_empty')}</p>
       </div>
     {:else}
       {#each medications as med (med.id)}
@@ -148,7 +171,7 @@
               <strong>{med.name}</strong> — <span>{med.dosage}</span>
             </div>
             <span class={`badge ${med.active ? 'badge-ok' : 'badge-neutral'}`}>
-              {med.active ? 'Aktywny' : 'Zakończony'}
+              {med.active ? t('meds.status_active') : t('meds.status_inactive')}
             </span>
           </div>
           <div class="row">
@@ -159,9 +182,9 @@
           </div>
           {#if med.started_at || med.changed_at}
             <p class="muted" style="font-size: 0.82rem">
-              {#if med.started_at}Od: {formatDatePl(med.started_at)}{/if}
+              {#if med.started_at}{t('meds.since', { date: formatDate(med.started_at) })}{/if}
               {#if med.started_at && med.changed_at} · {/if}
-              {#if med.changed_at}Zmiana dawki: {formatDatePl(med.changed_at)}{/if}
+              {#if med.changed_at}{t('meds.dose_changed', { date: formatDate(med.changed_at) })}{/if}
             </p>
           {/if}
           {#if med.notes}
@@ -169,10 +192,10 @@
           {/if}
           <div class="row-between">
             <button type="button" class="btn btn-ghost" onclick={() => toggleActive(med)}>
-              {med.active ? 'Oznacz jako zakończony' : 'Oznacz jako aktywny'}
+              {med.active ? t('meds.mark_stopped') : t('meds.mark_active')}
             </button>
             <button type="button" class="btn btn-ghost" onclick={() => (deleteTarget = med)}>
-              Usuń
+              {t('dialog.delete')}
             </button>
           </div>
         </article>
@@ -183,8 +206,10 @@
 
 <ConfirmDialog
   open={deleteTarget !== null}
-  title="Usunąć lek z listy?"
-  message={deleteTarget ? `Lek ${deleteTarget.name} (${deleteTarget.dosage}) zostanie usunięty.` : ''}
+  title={t('meds.delete_title')}
+  message={deleteTarget
+    ? t('meds.delete_message', { name: deleteTarget.name, dosage: deleteTarget.dosage })
+    : ''}
   onConfirm={confirmDelete}
   onCancel={() => (deleteTarget = null)}
 />

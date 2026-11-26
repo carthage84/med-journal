@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte';
   import type { BloodPressureEntry } from '../types';
 
   interface Props {
@@ -43,29 +44,27 @@
   }
 
   const sysPoints = $derived(
-    chartData.map((e, i) => `${xAt(i, chartData.length).toFixed(1)},${yAt(e.avg_systolic).toFixed(1)}`).join(' '),
+    chartData
+      .map((e, i) => `${xAt(i, chartData.length).toFixed(1)},${yAt(e.avg_systolic).toFixed(1)}`)
+      .join(' '),
   );
   const diaPoints = $derived(
-    chartData.map((e, i) => `${xAt(i, chartData.length).toFixed(1)},${yAt(e.avg_diastolic).toFixed(1)}`).join(' '),
+    chartData
+      .map((e, i) => `${xAt(i, chartData.length).toFixed(1)},${yAt(e.avg_diastolic).toFixed(1)}`)
+      .join(' '),
   );
 </script>
 
 {#if chartData.length >= 2}
   <div class="card stack-sm">
     <div class="row-between">
-      <h3 class="section-title">Trend (ostatnie {chartData.length} pomiarów)</h3>
+      <h3 class="section-title">{t('chart.title', { count: chartData.length })}</h3>
       <div class="legend">
         <span class="dot sys"></span><span>SYS</span>
         <span class="dot dia"></span><span>DIA</span>
       </div>
     </div>
-    <svg
-      viewBox={`0 0 ${W} ${H}`}
-      class="bp-svg"
-      role="img"
-      aria-label="Wykres trendu ciśnienia skurczowego i rozkurczowego"
-    >
-      <!-- HBPM reference lines: 135 and 85 mmHg -->
+    <svg viewBox={`0 0 ${W} ${H}`} class="bp-svg" role="img" aria-label={t('chart.aria')}>
       <line
         x1={PAD_L}
         x2={W - PAD_R}
@@ -105,9 +104,7 @@
         {chartData[chartData.length - 1].measured_at.slice(5, 10)}
       </text>
     </svg>
-    <p class="muted" style="font-size: 0.78rem">
-      Przerywane linie oznaczają próg nadciśnienia w pomiarach domowych (135 / 85 mmHg wg PTNT/ESC).
-    </p>
+    <p class="muted" style="font-size: 0.78rem">{t('chart.hbpm_note')}</p>
   </div>
 {/if}
 

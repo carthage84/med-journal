@@ -2,16 +2,17 @@
   import { api } from '../api';
   import {
     consciousnessLabel,
-    formatDateTimePl,
+    formatDateTime,
     formatDuration,
     nowLocalInput,
     reporterLabel,
   } from '../format';
+  import { t, tagLabel } from '../i18n/index.svelte';
   import {
-    AURA_PRESETS,
-    POST_ICTAL_PRESETS,
-    SEIZURE_TYPE_PRESETS,
-    TRIGGER_PRESETS,
+    AURA_KEYS,
+    POST_ICTAL_KEYS,
+    SEIZURE_TYPE_KEYS,
+    TRIGGER_KEYS,
     type ConsciousnessState,
     type Reporter,
     type SeizureEntry,
@@ -102,11 +103,10 @@
     const m = durationMin.trim() ? Number.parseInt(durationMin, 10) : 0;
     const s = durationSec.trim() ? Number.parseInt(durationSec, 10) : 0;
     if (Number.isNaN(m) || Number.isNaN(s) || m < 0 || s < 0) {
-      errorMsg = 'Podaj poprawny czas trwania (minuty i sekundy).';
+      errorMsg = t('seizure.err_duration');
       return;
     }
-    const totalSeconds =
-      durationMin.trim() || durationSec.trim() ? m * 60 + s : null;
+    const totalSeconds = durationMin.trim() || durationSec.trim() ? m * 60 + s : null;
     const recMins = recoveryMinutes.trim() ? Number.parseInt(recoveryMinutes, 10) : null;
 
     saving = true;
@@ -131,7 +131,7 @@
         notes,
       });
       resetForm();
-      await onChanged('Zapisano wpis napadu.');
+      await onChanged(t('seizure.saved_notice'));
     } catch (err) {
       errorMsg = String(err);
     } finally {
@@ -144,7 +144,7 @@
     const id = deleteTarget.id;
     deleteTarget = null;
     await api.deleteSeizure(id);
-    await onChanged('Usunięto wpis napadu.');
+    await onChanged(t('seizure.deleted_notice'));
   }
 </script>
 
@@ -153,20 +153,20 @@
 
   <form class="card stack" onsubmit={handleSubmit} aria-labelledby="sz-form-heading">
     <div class="row-between">
-      <h2 id="sz-form-heading" class="section-title">Rejestr napadu (ILAE)</h2>
+      <h2 id="sz-form-heading" class="section-title">{t('seizure.form_title')}</h2>
       {#if usedStopwatch}
-        <span class="badge badge-info">Czas ze stopera</span>
+        <span class="badge badge-info">{t('seizure.stopwatch_badge')}</span>
       {/if}
     </div>
 
     <div class="field">
-      <label for="sz-dt">Data i godzina rozpoczęcia *</label>
+      <label for="sz-dt">{t('seizure.occurred_at')}</label>
       <input id="sz-dt" type="datetime-local" required bind:value={occurredAt} />
     </div>
 
     <div class="grid-2">
       <div class="field">
-        <label for="sz-min">Czas trwania — minuty</label>
+        <label for="sz-min">{t('seizure.duration_min')}</label>
         <input
           id="sz-min"
           type="text"
@@ -177,7 +177,7 @@
         />
       </div>
       <div class="field">
-        <label for="sz-sec">Sekundy</label>
+        <label for="sz-sec">{t('seizure.duration_sec')}</label>
         <input
           id="sz-sec"
           type="text"
@@ -190,81 +190,81 @@
     </div>
 
     <fieldset>
-      <legend>Stan świadomości podczas napadu</legend>
+      <legend>{t('seizure.consciousness_legend')}</legend>
       <div class="radio-group">
         <label class="radio-pill">
           <input type="radio" name="consciousness" value="preserved" bind:group={consciousness} />
-          <span>Zachowana</span>
+          <span>{t('seizure.consciousness.preserved')}</span>
         </label>
         <label class="radio-pill">
           <input type="radio" name="consciousness" value="impaired" bind:group={consciousness} />
-          <span>Zaburzona</span>
+          <span>{t('seizure.consciousness.impaired')}</span>
         </label>
         <label class="radio-pill">
           <input type="radio" name="consciousness" value="lost" bind:group={consciousness} />
-          <span>Utrata przytomności</span>
+          <span>{t('seizure.consciousness.lost')}</span>
         </label>
         <label class="radio-pill">
           <input type="radio" name="consciousness" value="unknown" bind:group={consciousness} />
-          <span>Nieznana</span>
+          <span>{t('seizure.consciousness.unknown')}</span>
         </label>
       </div>
     </fieldset>
 
     <fieldset>
-      <legend>Przebieg i objawy napadu</legend>
+      <legend>{t('seizure.types_legend')}</legend>
       <div class="chip-group">
-        {#each SEIZURE_TYPE_PRESETS as item}
+        {#each SEIZURE_TYPE_KEYS as itemKey}
           <button
             type="button"
             class="chip"
-            aria-pressed={seizureTypes.includes(item)}
-            onclick={() => (seizureTypes = toggleItem(seizureTypes, item))}
+            aria-pressed={seizureTypes.includes(itemKey)}
+            onclick={() => (seizureTypes = toggleItem(seizureTypes, itemKey))}
           >
-            {item}
+            {tagLabel('seizure', itemKey)}
           </button>
         {/each}
       </div>
     </fieldset>
 
     <details class="panel">
-      <summary>Aura i możliwe wyzwalacze</summary>
+      <summary>{t('seizure.aura_triggers_summary')}</summary>
       <div class="stack">
         <label class="check-row">
           <input type="checkbox" bind:checked={auraPresent} />
-          <span>Wystąpiła aura (objawy zwiastunowe przed napadem)</span>
+          <span>{t('seizure.aura_check')}</span>
         </label>
 
         <fieldset>
-          <legend>Objawy aury</legend>
+          <legend>{t('seizure.aura_legend')}</legend>
           <div class="chip-group">
-            {#each AURA_PRESETS as item}
+            {#each AURA_KEYS as itemKey}
               <button
                 type="button"
                 class="chip"
-                aria-pressed={auraSymptoms.includes(item)}
+                aria-pressed={auraSymptoms.includes(itemKey)}
                 onclick={() => {
-                  auraSymptoms = toggleItem(auraSymptoms, item);
+                  auraSymptoms = toggleItem(auraSymptoms, itemKey);
                   if (auraSymptoms.length > 0) auraPresent = true;
                 }}
               >
-                {item}
+                {tagLabel('aura', itemKey)}
               </button>
             {/each}
           </div>
         </fieldset>
 
         <fieldset>
-          <legend>Możliwe wyzwalacze (triggers)</legend>
+          <legend>{t('seizure.triggers_legend')}</legend>
           <div class="chip-group">
-            {#each TRIGGER_PRESETS as item}
+            {#each TRIGGER_KEYS as itemKey}
               <button
                 type="button"
                 class="chip"
-                aria-pressed={triggers.includes(item)}
-                onclick={() => (triggers = toggleItem(triggers, item))}
+                aria-pressed={triggers.includes(itemKey)}
+                onclick={() => (triggers = toggleItem(triggers, itemKey))}
               >
-                {item}
+                {tagLabel('trigger', itemKey)}
               </button>
             {/each}
           </div>
@@ -273,86 +273,96 @@
     </details>
 
     <details class="panel">
-      <summary>Stan po napadzie, bezpieczeństwo i opis świadka</summary>
+      <summary>{t('seizure.post_safety_summary')}</summary>
       <div class="stack">
         <fieldset>
-          <legend>Okres ponapadowy (post-ictal)</legend>
+          <legend>{t('seizure.post_ictal_legend')}</legend>
           <div class="chip-group">
-            {#each POST_ICTAL_PRESETS as item}
+            {#each POST_ICTAL_KEYS as itemKey}
               <button
                 type="button"
                 class="chip"
-                aria-pressed={postIctal.includes(item)}
-                onclick={() => (postIctal = toggleItem(postIctal, item))}
+                aria-pressed={postIctal.includes(itemKey)}
+                onclick={() => (postIctal = toggleItem(postIctal, itemKey))}
               >
-                {item}
+                {tagLabel('post_ictal', itemKey)}
               </button>
             {/each}
           </div>
         </fieldset>
 
         <div class="field">
-          <label for="sz-rec">Czas powrotu do pełnej sprawności (minuty)</label>
+          <label for="sz-rec">{t('seizure.recovery_min')}</label>
           <input
             id="sz-rec"
             type="text"
             inputmode="numeric"
             pattern="[0-9]*"
-            placeholder="np. 20"
+            placeholder={t('seizure.recovery_placeholder')}
             bind:value={recoveryMinutes}
           />
         </div>
 
         <label class="check-row">
           <input type="checkbox" bind:checked={injuryOccurred} />
-          <span>Doszło do upadku lub urazu</span>
+          <span>{t('seizure.injury_check')}</span>
         </label>
         {#if injuryOccurred}
           <div class="field">
-            <label for="sz-injury">Opis urazu</label>
-            <input id="sz-injury" type="text" placeholder="np. stłuczenie łokcia" bind:value={injuryDetails} />
+            <label for="sz-injury">{t('seizure.injury_details')}</label>
+            <input
+              id="sz-injury"
+              type="text"
+              placeholder={t('seizure.injury_placeholder')}
+              bind:value={injuryDetails}
+            />
           </div>
         {/if}
 
         <label class="check-row">
           <input type="checkbox" bind:checked={rescueMedGiven} />
-          <span>Podano lek doraźny (ratunkowy)</span>
+          <span>{t('seizure.rescue_check')}</span>
         </label>
         {#if rescueMedGiven}
           <div class="field">
-            <label for="sz-rescue">Jaki lek i dawka?</label>
-            <input id="sz-rescue" type="text" placeholder="np. midazolam 10 mg" bind:value={rescueMedDetails} />
+            <label for="sz-rescue">{t('seizure.rescue_details')}</label>
+            <input
+              id="sz-rescue"
+              type="text"
+              placeholder={t('seizure.rescue_placeholder')}
+              bind:value={rescueMedDetails}
+            />
           </div>
         {/if}
 
         <label class="check-row">
           <input type="checkbox" bind:checked={emergencyCalled} />
-          <span>Wezwano pogotowie ratunkowe</span>
+          <span>{t('seizure.emergency_check')}</span>
         </label>
 
         <fieldset>
-          <legend>Kto obserwował / opisał napad?</legend>
+          <legend>{t('seizure.reporter_legend')}</legend>
           <div class="radio-group">
             <label class="radio-pill">
               <input type="radio" name="reporter" value="patient" bind:group={reporter} />
-              <span>Pacjent</span>
+              <span>{t('seizure.reporter.patient')}</span>
             </label>
             <label class="radio-pill">
               <input type="radio" name="reporter" value="witness" bind:group={reporter} />
-              <span>Świadek</span>
+              <span>{t('seizure.reporter.witness')}</span>
             </label>
             <label class="radio-pill">
               <input type="radio" name="reporter" value="both" bind:group={reporter} />
-              <span>Pacjent i świadek</span>
+              <span>{t('seizure.reporter.both')}</span>
             </label>
           </div>
         </fieldset>
 
         <div class="field">
-          <label for="sz-notes">Dodatkowe notatki</label>
+          <label for="sz-notes">{t('seizure.notes')}</label>
           <textarea
             id="sz-notes"
-            placeholder="Co działo się tuż przed lub w trakcie napadu..."
+            placeholder={t('seizure.notes_placeholder')}
             bind:value={notes}
           ></textarea>
         </div>
@@ -364,68 +374,78 @@
     {/if}
 
     <button type="submit" class="btn btn-primary btn-block" disabled={saving}>
-      {saving ? 'Zapisywanie…' : 'Zapisz wpis napadu'}
+      {saving ? t('seizure.saving') : t('seizure.save_btn')}
     </button>
   </form>
 
-  <section class="stack-sm" aria-label="Historia napadów">
-    <h2 class="section-title">Historia napadów ({entries.length})</h2>
+  <section class="stack-sm" aria-label={t('seizure.history_aria')}>
+    <h2 class="section-title">{t('seizure.history_title', { count: entries.length })}</h2>
     {#if entries.length === 0}
       <div class="card">
-        <p class="muted">Brak zarejestrowanych napadów.</p>
+        <p class="muted">{t('seizure.history_empty')}</p>
       </div>
     {:else}
       {#each entries as entry (entry.id)}
         <article class="card stack-sm">
           <div class="row-between">
-            <strong>{formatDateTimePl(entry.occurred_at)}</strong>
+            <strong>{formatDateTime(entry.occurred_at)}</strong>
             <div class="row">
               <span class="badge badge-danger">{formatDuration(entry.duration_seconds)}</span>
               {#if entry.used_stopwatch}
-                <span class="badge badge-info">Stoper</span>
+                <span class="badge badge-info">{t('seizure.stopwatch_short')}</span>
               {/if}
             </div>
           </div>
 
           <div class="row-between muted">
             <span>
-              Świadomość: {consciousnessLabel(entry.consciousness)} · Opis: {reporterLabel(entry.reporter)}
+              {t('seizure.meta_row', {
+                consciousness: consciousnessLabel(entry.consciousness),
+                reporter: reporterLabel(entry.reporter),
+              })}
             </span>
             <button
               type="button"
               class="btn btn-ghost"
               onclick={() => (deleteTarget = entry)}
-              aria-label={`Usuń wpis napadu z ${formatDateTimePl(entry.occurred_at)}`}
+              aria-label={t('seizure.delete_aria', { date: formatDateTime(entry.occurred_at) })}
             >
-              Usuń
+              {t('dialog.delete')}
             </button>
           </div>
 
           {#if entry.seizure_types.length > 0}
             <div class="row">
-              {#each entry.seizure_types as t}
-                <span class="badge badge-neutral">{t}</span>
+              {#each entry.seizure_types as st}
+                <span class="badge badge-neutral">{tagLabel('seizure', st)}</span>
               {/each}
             </div>
           {/if}
 
           {#if entry.aura_present}
             <p class="muted">
-              <strong>Aura:</strong>
-              {entry.aura_symptoms.length > 0 ? entry.aura_symptoms.join(', ') : 'wystąpiła'}
+              <strong>{t('seizure.aura_label')}</strong>
+              {entry.aura_symptoms.length > 0
+                ? entry.aura_symptoms.map((a) => tagLabel('aura', a)).join(', ')
+                : t('seizure.aura_present')}
             </p>
           {/if}
 
           {#if entry.triggers.length > 0}
-            <p class="muted"><strong>Wyzwalacze:</strong> {entry.triggers.join(', ')}</p>
+            <p class="muted">
+              <strong>{t('seizure.triggers_label')}</strong>
+              {entry.triggers.map((tr) => tagLabel('trigger', tr)).join(', ')}
+            </p>
           {/if}
 
           {#if entry.post_ictal_symptoms.length > 0 || entry.recovery_minutes !== null}
             <p class="muted">
-              <strong>Po napadzie:</strong>
+              <strong>{t('seizure.post_ictal_label')}</strong>
               {[
-                entry.post_ictal_symptoms.join(', '),
-                entry.recovery_minutes !== null ? `powrót: ${entry.recovery_minutes} min` : '',
+                entry.post_ictal_symptoms.map((p) => tagLabel('post_ictal', p)).join(', '),
+                entry.recovery_minutes !== null
+                  ? t('seizure.recovery_short', { mins: entry.recovery_minutes })
+                  : '',
               ]
                 .filter(Boolean)
                 .join(' · ')}
@@ -436,16 +456,16 @@
             <div class="row">
               {#if entry.injury_occurred}
                 <span class="badge badge-warn">
-                  Uraz{entry.injury_details ? `: ${entry.injury_details}` : ''}
+                  {t('seizure.injury_badge')}{entry.injury_details ? `: ${entry.injury_details}` : ''}
                 </span>
               {/if}
               {#if entry.rescue_med_given}
                 <span class="badge badge-warn">
-                  Lek doraźny{entry.rescue_med_details ? `: ${entry.rescue_med_details}` : ''}
+                  {t('seizure.rescue_badge')}{entry.rescue_med_details ? `: ${entry.rescue_med_details}` : ''}
                 </span>
               {/if}
               {#if entry.emergency_called}
-                <span class="badge badge-danger">Pogotowie</span>
+                <span class="badge badge-danger">{t('seizure.emergency_badge')}</span>
               {/if}
             </div>
           {/if}
@@ -461,9 +481,9 @@
 
 <ConfirmDialog
   open={deleteTarget !== null}
-  title="Usunąć wpis napadu?"
+  title={t('seizure.delete_title')}
   message={deleteTarget
-    ? `Wpis z ${formatDateTimePl(deleteTarget.occurred_at)} zostanie trwale usunięty.`
+    ? t('seizure.delete_message', { date: formatDateTime(deleteTarget.occurred_at) })
     : ''}
   onConfirm={confirmDelete}
   onCancel={() => (deleteTarget = null)}

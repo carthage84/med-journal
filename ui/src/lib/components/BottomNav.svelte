@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte';
+
   export type TabId = 'dashboard' | 'bp' | 'seizures' | 'daily' | 'more';
 
   interface Props {
@@ -8,16 +10,16 @@
 
   let { activeTab, onSelect }: Props = $props();
 
-  const items: { id: TabId; label: string }[] = [
-    { id: 'dashboard', label: 'Start' },
-    { id: 'bp', label: 'Ciśnienie' },
-    { id: 'seizures', label: 'Napady' },
-    { id: 'daily', label: 'Dziennik' },
-    { id: 'more', label: 'Więcej' },
+  const items: { id: TabId; labelKey: string }[] = [
+    { id: 'dashboard', labelKey: 'nav.dashboard' },
+    { id: 'bp', labelKey: 'nav.bp' },
+    { id: 'seizures', labelKey: 'nav.seizures' },
+    { id: 'daily', labelKey: 'nav.daily' },
+    { id: 'more', labelKey: 'nav.more' },
   ];
 </script>
 
-<nav class="bottom-nav" aria-label="Nawigacja główna">
+<nav class="bottom-nav" aria-label={t('nav.aria')}>
   {#each items as item}
     <button
       type="button"
@@ -53,7 +55,7 @@
           </svg>
         {/if}
       </span>
-      <span class="nav-label">{item.label}</span>
+      <span class="nav-label">{t(item.labelKey)}</span>
     </button>
   {/each}
 </nav>

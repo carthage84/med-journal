@@ -1,10 +1,12 @@
 <script lang="ts">
   import { api } from '../api';
   import { daysAgoIso, formatBytes, todayIso } from '../format';
+  import { detectSystemLocale, t } from '../i18n/index.svelte';
   import type {
     AppSettings,
     Arm,
     ExportFileResult,
+    LanguagePreference,
     Medication,
     Posture,
     ThemePreference,
@@ -40,14 +42,18 @@
 
   // Settings form state (synced via $effect below)
   let theme = $state<ThemePreference>('system');
+  let language = $state<LanguagePreference>('system');
   let defaultArm = $state<Arm>('left');
   let defaultPosture = $state<Posture>('sitting');
   let showCycleTracking = $state(true);
   let patientLabel = $state('');
   let diagnosisNote = $state('');
 
+  const systemLangName = $derived(t(`lang.name.${detectSystemLocale()}`));
+
   $effect(() => {
     theme = settings.theme;
+    language = settings.language;
     defaultArm = settings.default_arm;
     defaultPosture = settings.default_posture;
     showCycleTracking = settings.show_cycle_tracking;
@@ -83,14 +89,14 @@
     };
   }
 
-  async function runExport(action: () => Promise<ExportFileResult | null>, label: string) {
+  async function runExport(action: () => Promise<ExportFileResult | null>, labelKey: string) {
     exportError = '';
     busy = true;
     try {
       const res = await action();
       if (res) {
         lastExport = res;
-        await onDataChanged(`Wyeksportowano ${label}: ${res.filename}`);
+        await onDataChanged(t('export.notice', { label: t(labelKey), filename: res.filename }));
       }
     } catch (err) {
       exportError = String(err);
@@ -106,11 +112,15 @@
       const summary = await api.importJsonFromDialog(restoreSettingsOnImport);
       if (summary) {
         await onDataChanged(
-          `Zaimportowano kopię: ciśnienie (${summary.blood_pressure_imported}), napady (${summary.seizures_imported}), dziennik (${summary.daily_logs_imported}), leki (${summary.medications_imported}).`,
+          t('import.notice', {
+            bp: summary.blood_pressure_imported,
+            sz: summary.seizures_imported,
+            dl: summary.daily_logs_imported,
+            meds: summary.medications_imported,
+          }),
         );
       }
     } catch {
-      // Fall back to standard HTML file input (works seamlessly on Android WebView).
       fileInputEl?.click();
     } finally {
       busy = false;
@@ -128,7 +138,12 @@
       const text = await file.text();
       const summary = await api.importJsonText(text, restoreSettingsOnImport);
       await onDataChanged(
-        `Zaimportowano kopię: ciśnienie (${summary.blood_pressure_imported}), napady (${summary.seizures_imported}), dziennik (${summary.daily_logs_imported}), leki (${summary.medications_imported}).`,
+        t('import.notice', {
+          bp: summary.blood_pressure_imported,
+          sz: summary.seizures_imported,
+          dl: summary.daily_logs_imported,
+          meds: summary.medications_imported,
+        }),
       );
     } catch (err) {
       exportError = String(err);
@@ -141,6 +156,7 @@
     e.preventDefault();
     await onSettingsSaved({
       theme,
+      language,
       default_arm: defaultArm,
       default_posture: defaultPosture,
       show_cycle_tracking: showCycleTracking,
@@ -151,7 +167,7 @@
 </script>
 
 <div class="stack">
-  <div class="subtabs" role="tablist" aria-label="Sekcje: eksport, leki i ustawienia">
+  <div class="subtabs" role="tablist" aria-label={t('more.subtabs_aria')}>
     <button
       type="button"
       role="tab"
@@ -160,7 +176,7 @@
       class:active={subTab === 'export'}
       onclick={() => (subTab = 'export')}
     >
-      Eksport
+      {t('more.tab_export')}
     </button>
     <button
       type="button"
@@ -170,7 +186,7 @@
       class:active={subTab === 'meds'}
       onclick={() => (subTab = 'meds')}
     >
-      Leki ({medications.filter((m) => m.active).length})
+      {t('more.tab_meds', { count: medications.filter((m) => m.active).length })}
     </button>
     <button
       type="button"
@@ -180,48 +196,45 @@
       class:active={subTab === 'settings'}
       onclick={() => (subTab = 'settings')}
     >
-      Ustawienia
+      {t('more.tab_settings')}
     </button>
   </div>
 
   {#if subTab === 'export'}
-    <section class="card stack" aria-label="Eksport danych">
+    <section class="card stack" aria-label={t('export.aria')}>
       <div>
-        <h2 class="section-title">Eksport i przekazanie lekarzowi</h2>
-        <p class="muted">
-          Wszystkie dane są zapisywane wyłącznie lokalnie na urządzeniu. Sam decydujesz, jaki zakres
-          wyeksportujesz i komu go przekażesz.
-        </p>
+        <h2 class="section-title">{t('export.title')}</h2>
+        <p class="muted">{t('export.privacy_note')}</p>
       </div>
 
       <fieldset>
-        <legend>Zakres dat</legend>
+        <legend>{t('export.range_legend')}</legend>
         <div class="chip-group">
           <button type="button" class="chip" aria-pressed={rangePreset === '7d'} onclick={() => applyPreset('7d')}>
-            7 dni
+            {t('export.preset_7d')}
           </button>
           <button type="button" class="chip" aria-pressed={rangePreset === '30d'} onclick={() => applyPreset('30d')}>
-            30 dni
+            {t('export.preset_30d')}
           </button>
           <button type="button" class="chip" aria-pressed={rangePreset === '90d'} onclick={() => applyPreset('90d')}>
-            90 dni
+            {t('export.preset_90d')}
           </button>
           <button type="button" class="chip" aria-pressed={rangePreset === 'all'} onclick={() => applyPreset('all')}>
-            Wszystko
+            {t('export.preset_all')}
           </button>
           <button type="button" class="chip" aria-pressed={rangePreset === 'custom'} onclick={() => applyPreset('custom')}>
-            Własny
+            {t('export.preset_custom')}
           </button>
         </div>
 
         {#if rangePreset === 'custom'}
           <div class="grid-2" style="margin-top: 0.65rem">
             <div class="field">
-              <label for="exp-from">Od</label>
+              <label for="exp-from">{t('export.from')}</label>
               <input id="exp-from" type="date" bind:value={fromDate} />
             </div>
             <div class="field">
-              <label for="exp-to">Do</label>
+              <label for="exp-to">{t('export.to')}</label>
               <input id="exp-to" type="date" bind:value={toDate} />
             </div>
           </div>
@@ -229,22 +242,22 @@
       </fieldset>
 
       <fieldset class="stack-sm">
-        <legend>Zakres raportu (PDF i JSON)</legend>
+        <legend>{t('export.sections_legend')}</legend>
         <label class="check-row">
           <input type="checkbox" bind:checked={includeBp} />
-          <span>Pomiary ciśnienia tętniczego</span>
+          <span>{t('export.inc_bp')}</span>
         </label>
         <label class="check-row">
           <input type="checkbox" bind:checked={includeSeizures} />
-          <span>Dzienniczek napadów padaczkowych</span>
+          <span>{t('export.inc_seizures')}</span>
         </label>
         <label class="check-row">
           <input type="checkbox" bind:checked={includeDaily} />
-          <span>Dziennik codzienny (leki, sen, skutki uboczne)</span>
+          <span>{t('export.inc_daily')}</span>
         </label>
         <label class="check-row">
           <input type="checkbox" bind:checked={includeMeds} />
-          <span>Lista przyjmowanych leków i dawek</span>
+          <span>{t('export.inc_meds')}</span>
         </label>
       </fieldset>
 
@@ -253,9 +266,9 @@
           type="button"
           class="btn btn-primary btn-block"
           disabled={busy}
-          onclick={() => runExport(() => api.exportPdf(currentExportOptions()), 'raport PDF')}
+          onclick={() => runExport(() => api.exportPdf(currentExportOptions()), 'export.label_pdf')}
         >
-          Eksportuj raport PDF (dla lekarza)
+          {t('export.btn_pdf')}
         </button>
 
         <div class="grid-3">
@@ -270,10 +283,10 @@
                     from: rangePreset === 'all' ? null : fromDate || null,
                     to: rangePreset === 'all' ? null : toDate || null,
                   }),
-                'CSV ciśnienie',
+                'export.label_csv_bp',
               )}
           >
-            CSV: Ciśnienie
+            {t('export.btn_csv_bp')}
           </button>
           <button
             type="button"
@@ -286,10 +299,10 @@
                     from: rangePreset === 'all' ? null : fromDate || null,
                     to: rangePreset === 'all' ? null : toDate || null,
                   }),
-                'CSV napady',
+                'export.label_csv_seizures',
               )}
           >
-            CSV: Napady
+            {t('export.btn_csv_seizures')}
           </button>
           <button
             type="button"
@@ -302,10 +315,10 @@
                     from: rangePreset === 'all' ? null : fromDate || null,
                     to: rangePreset === 'all' ? null : toDate || null,
                   }),
-                'CSV dziennik',
+                'export.label_csv_daily',
               )}
           >
-            CSV: Dziennik
+            {t('export.btn_csv_daily')}
           </button>
         </div>
 
@@ -313,15 +326,15 @@
           type="button"
           class="btn btn-block"
           disabled={busy}
-          onclick={() => runExport(() => api.exportJson(currentExportOptions()), 'kopię JSON')}
+          onclick={() => runExport(() => api.exportJson(currentExportOptions()), 'export.label_json')}
         >
-          Eksportuj pełną kopię zapasową (JSON)
+          {t('export.btn_json')}
         </button>
       </div>
 
       {#if lastExport}
         <div class="export-result" role="status">
-          <strong>Zapisano: {lastExport.filename}</strong> ({formatBytes(lastExport.size_bytes)})
+          <strong>{t('export.saved_file', { filename: lastExport.filename })}</strong> ({formatBytes(lastExport.size_bytes)})
           <div class="muted path-code">{lastExport.saved_path}</div>
         </div>
       {/if}
@@ -331,15 +344,12 @@
       {/if}
     </section>
 
-    <section class="card stack-sm" aria-label="Import kopii zapasowej">
-      <h2 class="section-title">Przywracanie kopii zapasowej (JSON)</h2>
-      <p class="muted">
-        Pozwala przenieść wpisy z innego telefonu lub z archiwum. Istniejące wpisy o tych samych ID
-        zostaną zaktualizowane bez tworzenia duplikatów.
-      </p>
+    <section class="card stack-sm" aria-label={t('import.aria')}>
+      <h2 class="section-title">{t('import.title')}</h2>
+      <p class="muted">{t('import.desc')}</p>
       <label class="check-row">
         <input type="checkbox" bind:checked={restoreSettingsOnImport} />
-        <span>Przywróć również ustawienia i nagłówek pacjenta</span>
+        <span>{t('import.restore_settings')}</span>
       </label>
       <input
         bind:this={fileInputEl}
@@ -349,78 +359,100 @@
         onchange={handleFileInput}
       />
       <button type="button" class="btn btn-block" disabled={busy} onclick={handleImportDialog}>
-        Wybierz plik kopii JSON…
+        {t('import.btn')}
       </button>
     </section>
   {:else if subTab === 'meds'}
     <MedicationsView {medications} onChanged={onDataChanged} />
   {:else}
     <form class="card stack" onsubmit={handleSaveSettings} aria-labelledby="settings-heading">
-      <h2 id="settings-heading" class="section-title">Ustawienia aplikacji</h2>
+      <h2 id="settings-heading" class="section-title">{t('settings.title')}</h2>
 
       <fieldset>
-        <legend>Motyw kolorystyczny</legend>
+        <legend>{t('settings.language_legend')}</legend>
+        <div class="radio-group">
+          <label class="radio-pill">
+            <input type="radio" name="language" value="system" bind:group={language} />
+            <span>{t('settings.language_system', { lang: systemLangName })}</span>
+          </label>
+          <label class="radio-pill">
+            <input type="radio" name="language" value="pl" bind:group={language} />
+            <span>{t('lang.name.pl')}</span>
+          </label>
+          <label class="radio-pill">
+            <input type="radio" name="language" value="en" bind:group={language} />
+            <span>{t('lang.name.en')}</span>
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>{t('settings.theme_legend')}</legend>
         <div class="radio-group">
           <label class="radio-pill">
             <input type="radio" name="theme" value="system" bind:group={theme} />
-            <span>Systemowy (obecnie {systemIsDark ? 'ciemny' : 'jasny'})</span>
+            <span>
+              {t('settings.theme_system', {
+                mode: systemIsDark ? t('settings.theme_mode_dark') : t('settings.theme_mode_light'),
+              })}
+            </span>
           </label>
           <label class="radio-pill">
             <input type="radio" name="theme" value="light" bind:group={theme} />
-            <span>Jasny</span>
+            <span>{t('settings.theme_light')}</span>
           </label>
           <label class="radio-pill">
             <input type="radio" name="theme" value="dark" bind:group={theme} />
-            <span>Ciemny</span>
+            <span>{t('settings.theme_dark')}</span>
           </label>
         </div>
       </fieldset>
 
       <div class="grid-2">
         <div class="field">
-          <label for="set-arm">Domyślne ramię pomiaru</label>
+          <label for="set-arm">{t('settings.default_arm')}</label>
           <select id="set-arm" bind:value={defaultArm}>
-            <option value="left">Lewe</option>
-            <option value="right">Prawe</option>
+            <option value="left">{t('bp.arm.left')}</option>
+            <option value="right">{t('bp.arm.right')}</option>
           </select>
         </div>
         <div class="field">
-          <label for="set-posture">Domyślna pozycja</label>
+          <label for="set-posture">{t('settings.default_posture')}</label>
           <select id="set-posture" bind:value={defaultPosture}>
-            <option value="sitting">Siedząca</option>
-            <option value="lying">Leżąca</option>
-            <option value="standing">Stojąca</option>
+            <option value="sitting">{t('bp.posture.sitting')}</option>
+            <option value="lying">{t('bp.posture.lying')}</option>
+            <option value="standing">{t('bp.posture.standing')}</option>
           </select>
         </div>
       </div>
 
       <label class="check-row">
         <input type="checkbox" bind:checked={showCycleTracking} />
-        <span>Pokaż pole fazy cyklu menstruacyjnego w dzienniku codziennym</span>
+        <span>{t('settings.show_cycle')}</span>
       </label>
 
       <fieldset class="stack-sm">
-        <legend>Opcjonalny nagłówek raportu PDF dla lekarza</legend>
+        <legend>{t('settings.pdf_header_legend')}</legend>
         <div class="field">
-          <label for="set-patient">Imię / inicjały pacjenta</label>
+          <label for="set-patient">{t('settings.patient_label')}</label>
           <input
             id="set-patient"
             type="text"
-            placeholder="Opcjonalne (zostaw puste dla anonimowego raportu)"
+            placeholder={t('settings.patient_placeholder')}
             bind:value={patientLabel}
           />
         </div>
         <div class="field">
-          <label for="set-diag">Rozpoznanie / notatka kliniczna</label>
+          <label for="set-diag">{t('settings.diagnosis_note')}</label>
           <textarea
             id="set-diag"
-            placeholder="np. Padaczka ogniskowa, nadciśnienie tętnicze"
+            placeholder={t('settings.diagnosis_placeholder')}
             bind:value={diagnosisNote}
           ></textarea>
         </div>
       </fieldset>
 
-      <button type="submit" class="btn btn-primary btn-block">Zapisz ustawienia</button>
+      <button type="submit" class="btn btn-primary btn-block">{t('settings.save_btn')}</button>
     </form>
   {/if}
 </div>

@@ -2,6 +2,11 @@
   import { onMount } from 'svelte';
   import { api, isTauriRuntime } from './lib/api';
   import {
+    getLanguagePreference,
+    setLanguagePreference,
+    t,
+  } from './lib/i18n/index.svelte';
+  import {
     applyThemePreference,
     getStoredThemePreference,
     subscribeStorageThemeSync,
@@ -32,6 +37,7 @@
   let systemIsDark = $state(false);
   let settings = $state<AppSettings>({
     theme: getStoredThemePreference(),
+    language: getLanguagePreference(),
     default_arm: 'left',
     default_posture: 'sitting',
     show_cycle_tracking: true,
@@ -45,12 +51,12 @@
   let medications = $state<Medication[]>([]);
   let pendingStopwatch = $state<StopwatchCapture | null>(null);
 
-  const tabTitles: Record<TabId, string> = {
-    dashboard: 'Med Journal',
-    bp: 'Ciśnienie tętnicze',
-    seizures: 'Napady padaczkowe',
-    daily: 'Dziennik codzienny',
-    more: 'Eksport, leki i ustawienia',
+  const tabTitleKeys: Record<TabId, string> = {
+    dashboard: 'title.dashboard',
+    bp: 'title.bp',
+    seizures: 'title.seizures',
+    daily: 'title.daily',
+    more: 'title.more',
   };
 
   function showNotice(msg: string) {
@@ -63,8 +69,7 @@
 
   async function refreshAll() {
     if (!isTauriRuntime()) {
-      loadError =
-        'Uruchom aplikację przez Tauri (`cargo tauri dev`), aby połączyć się z lokalną bazą SQLite.';
+      loadError = t('app.tauri_required');
       loading = false;
       return;
     }
@@ -79,6 +84,8 @@
       ]);
       settings = s;
       applyThemePreference(s.theme);
+      const resolvedLocale = setLanguagePreference(s.language);
+      await api.setActiveLocale(resolvedLocale);
       summary = sum;
       bpEntries = bp;
       seizureEntries = sz;
@@ -98,16 +105,17 @@
   }
 
   async function handleSettingsSaved(next: AppSettings) {
-    const saved = await api.saveSettings(next);
+    const resolvedLocale = setLanguagePreference(next.language);
+    const saved = await api.saveSettings(next, resolvedLocale);
     settings = saved;
     applyThemePreference(saved.theme);
-    showNotice('Zapisano ustawienia.');
+    showNotice(t('settings.saved_notice'));
   }
 
   function handleStopwatchComplete(capture: StopwatchCapture) {
     pendingStopwatch = capture;
     activeTab = 'seizures';
-    showNotice('Zatrzymano stoper — uzupełnij szczegóły i zapisz wpis napadu.');
+    showNotice(t('seizure.stopwatch_notice'));
   }
 
   onMount(() => {
@@ -128,8 +136,8 @@
 <div class="app-shell">
   <header class="top-bar">
     <div class="top-bar-inner">
-      <h1 class="app-title">{tabTitles[activeTab]}</h1>
-      <span class="offline-pill" title="Wszystkie dane przechowywane wyłącznie lokalnie">Offline</span>
+      <h1 class="app-title">{t(tabTitleKeys[activeTab])}</h1>
+      <span class="offline-pill" title={t('app.offline_tooltip')}>{t('app.offline')}</span>
     </div>
   </header>
 
@@ -144,12 +152,12 @@
       <div class="card stack-sm" role="alert">
         <p class="error-text">{loadError}</p>
         {#if isTauriRuntime()}
-          <button type="button" class="btn" onclick={() => void refreshAll()}>Spróbuj ponownie</button>
+          <button type="button" class="btn" onclick={() => void refreshAll()}>{t('app.retry')}</button>
         {/if}
       </div>
     {:else if loading}
       <div class="card">
-        <p class="muted">Ładowanie lokalnego dzienniczka…</p>
+        <p class="muted">{t('app.loading')}</p>
       </div>
     {:else if activeTab === 'dashboard'}
       <DashboardView

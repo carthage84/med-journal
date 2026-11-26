@@ -1,8 +1,9 @@
 <script lang="ts">
   import { api } from '../api';
-  import { cyclePhaseLabel, formatDatePl, sleepQualityLabel, todayIso } from '../format';
+  import { cyclePhaseLabel, formatDate, sleepQualityLabel, todayIso } from '../format';
+  import { t, tagLabel } from '../i18n/index.svelte';
   import {
-    SIDE_EFFECT_PRESETS,
+    SIDE_EFFECT_KEYS,
     type AppSettings,
     type CyclePhase,
     type DailyLogEntry,
@@ -70,7 +71,7 @@
       ? Number.parseFloat(sleepHours.replace(',', '.'))
       : null;
     if (parsedSleep !== null && (Number.isNaN(parsedSleep) || parsedSleep < 0 || parsedSleep > 24)) {
-      errorMsg = 'Podaj liczbę godzin snu z zakresu 0–24.';
+      errorMsg = t('daily.err_sleep');
       return;
     }
 
@@ -87,7 +88,7 @@
         cycle_phase: settings.show_cycle_tracking ? cyclePhase : null,
         notes,
       });
-      await onChanged(`Zapisano dziennik na dzień ${formatDatePl(selectedDate)}.`);
+      await onChanged(t('daily.saved_notice', { date: formatDate(selectedDate) }));
     } catch (err) {
       errorMsg = String(err);
     } finally {
@@ -99,27 +100,27 @@
 <div class="stack">
   <form class="card stack" onsubmit={handleSubmit} aria-labelledby="daily-form-heading">
     <div class="row-between">
-      <h2 id="daily-form-heading" class="section-title">Dziennik codzienny</h2>
-      <span class="muted">Leki · Sen · Skutki uboczne</span>
+      <h2 id="daily-form-heading" class="section-title">{t('daily.form_title')}</h2>
+      <span class="muted">{t('daily.subtitle')}</span>
     </div>
 
     <div class="field">
-      <label for="dl-date">Data wpisu</label>
+      <label for="dl-date">{t('daily.date')}</label>
       <input id="dl-date" type="date" bind:value={selectedDate} required />
     </div>
 
     <label class="check-row">
       <input type="checkbox" bind:checked={medsTaken} />
-      <span>Wszystkie zaplanowane leki zostały przyjęte o czasie</span>
+      <span>{t('daily.meds_taken_check')}</span>
     </label>
 
     {#if !medsTaken}
       <div class="field">
-        <label for="dl-missed">Którą dawkę pominięto lub opóźniono?</label>
+        <label for="dl-missed">{t('daily.missed_label')}</label>
         <input
           id="dl-missed"
           type="text"
-          placeholder="np. wieczorna dawka opóźniona o 2 h"
+          placeholder={t('daily.missed_placeholder')}
           bind:value={missedMedsNote}
         />
       </div>
@@ -127,29 +128,29 @@
 
     <div class="grid-2">
       <div class="field">
-        <label for="dl-sleep-h">Sen (godziny)</label>
+        <label for="dl-sleep-h">{t('daily.sleep_hours')}</label>
         <input
           id="dl-sleep-h"
           type="text"
           inputmode="decimal"
-          placeholder="np. 7.5"
+          placeholder={t('daily.sleep_hours_placeholder')}
           bind:value={sleepHours}
         />
       </div>
       <div class="field">
-        <label for="dl-sleep-q">Jakość snu</label>
+        <label for="dl-sleep-q">{t('daily.sleep_quality')}</label>
         <select id="dl-sleep-q" bind:value={sleepQuality}>
-          <option value="">Nie podano</option>
-          <option value="poor">Zła</option>
-          <option value="fair">Średnia</option>
-          <option value="good">Dobra</option>
-          <option value="very_good">Bardzo dobra</option>
+          <option value="">{t('daily.sleep_unset')}</option>
+          <option value="poor">{t('daily.sleep.poor')}</option>
+          <option value="fair">{t('daily.sleep.fair')}</option>
+          <option value="good">{t('daily.sleep.good')}</option>
+          <option value="very_good">{t('daily.sleep.very_good')}</option>
         </select>
       </div>
     </div>
 
     <fieldset>
-      <legend>Poziom stresu (1 = niski, 5 = bardzo wysoki)</legend>
+      <legend>{t('daily.stress_legend')}</legend>
       <div class="chip-group">
         {#each [1, 2, 3, 4, 5] as lvl}
           <button
@@ -165,16 +166,16 @@
     </fieldset>
 
     <fieldset>
-      <legend>Działania niepożądane leków / samopoczucie</legend>
+      <legend>{t('daily.side_effects_legend')}</legend>
       <div class="chip-group">
-        {#each SIDE_EFFECT_PRESETS as effect}
+        {#each SIDE_EFFECT_KEYS as effectKey}
           <button
             type="button"
             class="chip"
-            aria-pressed={sideEffects.includes(effect)}
-            onclick={() => toggleSideEffect(effect)}
+            aria-pressed={sideEffects.includes(effectKey)}
+            onclick={() => toggleSideEffect(effectKey)}
           >
-            {effect}
+            {tagLabel('side_effect', effectKey)}
           </button>
         {/each}
       </div>
@@ -182,24 +183,20 @@
 
     {#if settings.show_cycle_tracking}
       <div class="field">
-        <label for="dl-cycle">Faza cyklu menstruacyjnego (opcjonalnie)</label>
+        <label for="dl-cycle">{t('daily.cycle_label')}</label>
         <select id="dl-cycle" bind:value={cyclePhase}>
-          <option value="none">Nie dotyczy / nie zaznaczono</option>
-          <option value="menstruation">Miesiączka</option>
-          <option value="follicular">Faza folikularna</option>
-          <option value="ovulation">Owulacja</option>
-          <option value="luteal">Faza lutealna</option>
+          <option value="none">{t('daily.cycle.none')}</option>
+          <option value="menstruation">{t('daily.cycle.menstruation')}</option>
+          <option value="follicular">{t('daily.cycle.follicular')}</option>
+          <option value="ovulation">{t('daily.cycle.ovulation')}</option>
+          <option value="luteal">{t('daily.cycle.luteal')}</option>
         </select>
       </div>
     {/if}
 
     <div class="field">
-      <label for="dl-notes">Notatka dnia</label>
-      <textarea
-        id="dl-notes"
-        placeholder="Infekcja, gorączka, podróż, zmiana rytmu dnia..."
-        bind:value={notes}
-      ></textarea>
+      <label for="dl-notes">{t('daily.notes')}</label>
+      <textarea id="dl-notes" placeholder={t('daily.notes_placeholder')} bind:value={notes}></textarea>
     </div>
 
     {#if errorMsg}
@@ -207,48 +204,51 @@
     {/if}
 
     <button type="submit" class="btn btn-primary btn-block" disabled={saving}>
-      {saving ? 'Zapisywanie…' : 'Zapisz wpis dzienny'}
+      {saving ? t('daily.saving') : t('daily.save_btn')}
     </button>
   </form>
 
-  <section class="stack-sm" aria-label="Ostatnie wpisy dzienne">
-    <h2 class="section-title">Ostatnie wpisy ({logs.length})</h2>
+  <section class="stack-sm" aria-label={t('daily.history_aria')}>
+    <h2 class="section-title">{t('daily.history_title', { count: logs.length })}</h2>
     {#if logs.length === 0}
       <div class="card">
-        <p class="muted">Brak zapisanych dni.</p>
+        <p class="muted">{t('daily.history_empty')}</p>
       </div>
     {:else}
       {#each logs.slice(0, 14) as log (log.date)}
         <article class="card stack-sm">
           <div class="row-between">
-            <strong>{formatDatePl(log.date)}</strong>
-            <button
-              type="button"
-              class="btn btn-ghost"
-              onclick={() => (selectedDate = log.date)}
-            >
-              Edytuj
+            <strong>{formatDate(log.date)}</strong>
+            <button type="button" class="btn btn-ghost" onclick={() => (selectedDate = log.date)}>
+              {t('daily.edit')}
             </button>
           </div>
           <div class="row">
             <span class={`badge ${log.meds_taken ? 'badge-ok' : 'badge-danger'}`}>
-              {log.meds_taken ? 'Leki przyjęte' : 'Pominięte leki'}
+              {log.meds_taken ? t('dashboard.meds_taken') : t('dashboard.meds_missed')}
             </span>
             {#if log.sleep_hours !== null || log.sleep_quality}
               <span class="badge badge-neutral">
-                Sen: {log.sleep_hours !== null ? `${log.sleep_hours} h` : ''}
-                {log.sleep_quality ? ` (${sleepQualityLabel(log.sleep_quality)})` : ''}
+                {t('daily.sleep_short', {
+                  value: `${log.sleep_hours !== null ? `${log.sleep_hours} h` : ''}${log.sleep_quality ? ` (${sleepQualityLabel(log.sleep_quality)})` : ''}`.trim(),
+                })}
               </span>
             {/if}
             {#if log.stress_level !== null}
-              <span class="badge badge-neutral">Stres {log.stress_level}/5</span>
+              <span class="badge badge-neutral">
+                {t('daily.stress_short', { level: log.stress_level })}
+              </span>
             {/if}
             {#if log.cycle_phase && log.cycle_phase !== 'none'}
               <span class="badge badge-info">{cyclePhaseLabel(log.cycle_phase)}</span>
             {/if}
           </div>
           {#if log.side_effects.length > 0}
-            <p class="muted">Skutki uboczne: {log.side_effects.join(', ')}</p>
+            <p class="muted">
+              {t('daily.side_effects_prefix', {
+                list: log.side_effects.map((s) => tagLabel('side_effect', s)).join(', '),
+              })}
+            </p>
           {/if}
           {#if log.notes}
             <p class="muted">{log.notes}</p>

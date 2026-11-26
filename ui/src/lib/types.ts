@@ -1,3 +1,6 @@
+export type Locale = 'en' | 'pl';
+export type LanguagePreference = 'system' | 'en' | 'pl';
+
 export type Arm = 'left' | 'right';
 export type Posture = 'sitting' | 'lying' | 'standing';
 export type DayPeriod = 'morning' | 'afternoon' | 'evening' | 'night';
@@ -139,6 +142,7 @@ export type ThemePreference = 'system' | 'light' | 'dark';
 
 export interface AppSettings {
   theme: ThemePreference;
+  language: LanguagePreference;
   default_arm: Arm;
   default_posture: Posture;
   show_cycle_tracking: boolean;
@@ -196,6 +200,7 @@ export interface ExportOptions {
   include_seizures: boolean;
   include_daily_logs: boolean;
   include_medications: boolean;
+  locale?: Locale;
 }
 
 export interface ExportFileResult {
@@ -218,68 +223,68 @@ export interface StopwatchCapture {
   durationSeconds: number;
 }
 
-export const BP_SYMPTOM_PRESETS = [
-  'ból głowy',
-  'zawroty głowy',
-  'kołatanie serca',
-  'szum w uszach',
-  'stres',
-  'kawa',
-  'wysiłek',
-  'pominięta dawka',
+export const BP_SYMPTOM_KEYS = [
+  'headache',
+  'dizziness',
+  'palpitations',
+  'tinnitus',
+  'stress',
+  'coffee',
+  'exercise',
+  'missed_dose',
 ] as const;
 
-export const SEIZURE_TYPE_PRESETS = [
-  'toniczno-kloniczny (uogólniony)',
-  'ogniskowy ruchowy',
-  'sztywność (toniczny)',
-  'zwiotczenie (atoniczny)',
-  'mioklonie (szarpnięcia)',
-  'nieświadomość („zawieszenie”)',
-  'automatyzmy',
-  'sinica / ślinotok',
-  'przygryzienie języka',
-  'nietrzymanie moczu',
+export const SEIZURE_TYPE_KEYS = [
+  'tonic_clonic',
+  'focal_motor',
+  'tonic',
+  'atonic',
+  'myoclonic',
+  'absence',
+  'automatisms',
+  'cyanosis_salivation',
+  'tongue_bite',
+  'incontinence',
 ] as const;
 
-export const AURA_PRESETS = [
-  'uczucie w żołądku',
-  'nagły lęk',
-  'zaburzenia wzroku',
-  'zaburzenia słuchu/zapachu',
-  'mrowienie',
-  'déjà vu',
+export const AURA_KEYS = [
+  'epigastric',
+  'sudden_fear',
+  'visual',
+  'auditory_olfactory',
+  'tingling',
+  'deja_vu',
 ] as const;
 
-export const TRIGGER_PRESETS = [
-  'niedobór snu',
-  'pominięta dawka leku',
-  'silny stres',
-  'gorączka / infekcja',
-  'alkohol',
-  'migające światło',
-  'wysiłek fizyczny',
-  'głód / odwodnienie',
-  'cykl menstruacyjny',
+export const TRIGGER_KEYS = [
+  'sleep_deprivation',
+  'missed_meds',
+  'high_stress',
+  'fever_infection',
+  'alcohol',
+  'flashing_lights',
+  'exercise',
+  'hunger_dehydration',
+  'menstrual_cycle',
 ] as const;
 
-export const POST_ICTAL_PRESETS = [
-  'senność',
-  'splątanie',
-  'ból głowy',
-  'trudności z mową',
-  'osłabienie kończyny (Todda)',
-  'ból mięśni',
-  'nudności',
+export const POST_ICTAL_KEYS = [
+  'drowsiness',
+  'confusion',
+  'headache',
+  'speech_difficulty',
+  'todd_weakness',
+  'muscle_pain',
+  'nausea',
 ] as const;
 
-export const SIDE_EFFECT_PRESETS = [
-  'senność w dzień',
-  'zawroty głowy',
-  'zaburzenia równowagi',
-  'podwójne widzenie',
-  'drażliwość',
-  'obniżony nastrój',
-  'problemy z koncentracją',
-  'ból głowy',
+export const SIDE_EFFECT_KEYS = [
+  'daytime_drowsiness',
+  'dizziness',
+  'balance_issues',
+  'double_vision',
+  'irritability',
+  'low_mood',
+  'concentration',
+  'headache',
 ] as const;

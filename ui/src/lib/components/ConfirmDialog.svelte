@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { t } from '../i18n/index.svelte';
+
   interface Props {
     open: boolean;
     title: string;
@@ -13,8 +15,8 @@
     open,
     title,
     message,
-    confirmLabel = 'Usuń',
-    cancelLabel = 'Anuluj',
+    confirmLabel,
+    cancelLabel,
     onConfirm,
     onCancel,
   }: Props = $props();
@@ -47,8 +49,12 @@
   <p class="muted">{message}</p>
   <form method="dialog" class="dialog-actions">
     <!-- svelte-ignore a11y_autofocus -->
-    <button type="submit" value="cancel" class="btn" autofocus>{cancelLabel}</button>
-    <button type="submit" value="confirm" class="btn btn-danger">{confirmLabel}</button>
+    <button type="submit" value="cancel" class="btn" autofocus>
+      {cancelLabel ?? t('dialog.cancel')}
+    </button>
+    <button type="submit" value="confirm" class="btn btn-danger">
+      {confirmLabel ?? t('dialog.delete')}
+    </button>
   </form>
 </dialog>
 

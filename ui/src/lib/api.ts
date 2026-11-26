@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
+import { getActiveLocale, t } from './i18n/index.svelte';
 import type {
   AppSettings,
   BloodPressureEntry,
@@ -9,6 +10,7 @@ import type {
   ExportFileResult,
   ExportOptions,
   ImportSummary,
+  Locale,
   Medication,
   NewBloodPressureEntry,
   NewMedication,
@@ -22,7 +24,7 @@ export function isTauriRuntime(): boolean {
 
 async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   if (!isTauriRuntime()) {
-    throw new Error('Aplikacja wymaga uruchomienia w środowisku Tauri (desktop lub Android).');
+    throw new Error(t('app.tauri_required'));
   }
   return invoke<T>(cmd, args);
 }
@@ -31,7 +33,9 @@ export const api = {
   // Dashboard & Settings
   getDashboardSummary: () => call<DashboardSummary>('get_dashboard_summary'),
   getSettings: () => call<AppSettings>('get_settings'),
-  saveSettings: (settings: AppSettings) => call<AppSettings>('save_settings', { settings }),
+  saveSettings: (settings: AppSettings, resolvedLocale: Locale) =>
+    call<AppSettings>('save_settings', { settings, resolvedLocale }),
+  setActiveLocale: (locale: Locale) => call<void>('set_active_locale', { locale }),
 
   // Blood pressure
   listBloodPressure: (filter?: DateRangeFilter) =>
@@ -68,32 +72,47 @@ export const api = {
 
   // Exports & Backup Import
   async exportPdf(options: ExportOptions): Promise<ExportFileResult | null> {
-    const targetPath = await trySaveDialog('med-journal-raport.pdf', 'Raport PDF', ['pdf']);
+    const locale = getActiveLocale();
+    const targetPath = await trySaveDialog(
+      'med-journal-report.pdf',
+      t('export.filter_pdf'),
+      ['pdf'],
+    );
     if (targetPath === 'cancelled') return null;
-    return call<ExportFileResult>('export_pdf_report', { options, targetPath });
+    return call<ExportFileResult>('export_pdf_report', {
+      options: { ...options, locale },
+      locale,
+      targetPath,
+    });
   },
 
   async exportCsv(
     dataset: 'blood_pressure' | 'seizures' | 'daily_logs',
     filter?: DateRangeFilter,
   ): Promise<ExportFileResult | null> {
+    const locale = getActiveLocale();
     const defaultName =
       dataset === 'blood_pressure'
-        ? 'med-journal-cisnienie.csv'
+        ? 'med-journal-blood-pressure.csv'
         : dataset === 'seizures'
-          ? 'med-journal-napady.csv'
-          : 'med-journal-dziennik.csv';
-    const targetPath = await trySaveDialog(defaultName, 'Plik CSV', ['csv']);
+          ? 'med-journal-seizures.csv'
+          : 'med-journal-daily-log.csv';
+    const targetPath = await trySaveDialog(defaultName, t('export.filter_csv'), ['csv']);
     if (targetPath === 'cancelled') return null;
     return call<ExportFileResult>('export_csv_dataset', {
       dataset,
       filter: filter ?? null,
+      locale,
       targetPath,
     });
   },
 
   async exportJson(options: ExportOptions): Promise<ExportFileResult | null> {
-    const targetPath = await trySaveDialog('med-journal-kopia.json', 'Kopia JSON', ['json']);
+    const targetPath = await trySaveDialog(
+      'med-journal-backup.json',
+      t('export.filter_json'),
+      ['json'],
+    );
     if (targetPath === 'cancelled') return null;
     return call<ExportFileResult>('export_json_backup', { options, targetPath });
   },
@@ -101,7 +120,7 @@ export const api = {
   async importJsonFromDialog(restoreSettings: boolean): Promise<ImportSummary | null> {
     const selected = await openDialog({
       multiple: false,
-      filters: [{ name: 'Kopia zapasowa JSON', extensions: ['json'] }],
+      filters: [{ name: t('export.filter_json'), extensions: ['json'] }],
     });
     if (!selected || typeof selected !== 'string') return null;
     return call<ImportSummary>('import_json_backup_file', {

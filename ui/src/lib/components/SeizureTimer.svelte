@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatClock, nowLocalInput } from '../format';
+  import { t } from '../i18n/index.svelte';
   import type { StopwatchCapture } from '../types';
 
   interface Props {
@@ -51,16 +52,12 @@
   }
 </script>
 
-<section class="card timer-card" class:timer-active={running} aria-label="Stoper napadu padaczkowego">
+<section class="card timer-card" class:timer-active={running} aria-label={t('timer.aria')}>
   <div class="row-between">
     <div>
-      <h2 class="section-title">Stoper napadu</h2>
+      <h2 class="section-title">{t('timer.title')}</h2>
       <p class="muted">
-        {#if running}
-          Pomiar trwa — zmierzony czas trafi prosto do formularza.
-        {:else}
-          Jedno kliknięcie dla świadka lub po wystąpieniu aury.
-        {/if}
+        {running ? t('timer.running_hint') : t('timer.idle_hint')}
       </p>
     </div>
     <div class="clock" aria-live="off">{formatClock(elapsedSeconds)}</div>
@@ -68,20 +65,20 @@
 
   {#if running && elapsedSeconds >= 300}
     <p class="warning-banner" role="alert">
-      Napad trwa ponad 5 minut — rozważ podanie leku ratunkowego lub wezwanie pogotowia (112).
+      {t('timer.five_min_warning')}
     </p>
   {/if}
 
   <div class="row">
     {#if !running}
       <button type="button" class="btn btn-danger btn-block" onclick={startTimer}>
-        Start stopera napadu
+        {t('timer.start')}
       </button>
     {:else}
       <button type="button" class="btn btn-primary" style="flex: 1" onclick={stopAndSave}>
-        Zakończ i zapisz napad
+        {t('timer.stop_and_save')}
       </button>
-      <button type="button" class="btn" onclick={resetTimer}>Zeruj</button>
+      <button type="button" class="btn" onclick={resetTimer}>{t('timer.reset')}</button>
     {/if}
   </div>
 </section>
