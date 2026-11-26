@@ -7,22 +7,53 @@
     sleepQualityLabel,
   } from '../format';
   import { t } from '../i18n/index.svelte';
-  import type { BloodPressureEntry, DashboardSummary, StopwatchCapture } from '../types';
+  import type {
+    BloodPressureEntry,
+    DashboardSummary,
+    ScheduledDoseItem,
+    StopwatchCapture,
+  } from '../types';
   import type { TabId } from './BottomNav.svelte';
   import BpChart from './BpChart.svelte';
   import SeizureTimer from './SeizureTimer.svelte';
+  import TodayScheduleCard from './TodayScheduleCard.svelte';
 
   interface Props {
     summary: DashboardSummary | null;
     bpEntries: BloodPressureEntry[];
+    todaySchedule: ScheduledDoseItem[];
+    nowHHMM: string;
     onNavigate: (tab: TabId) => void;
     onStopwatchComplete: (capture: StopwatchCapture) => void;
+    onTakeNow: (dose: ScheduledDoseItem) => Promise<void>;
+    onSkip: (dose: ScheduledDoseItem) => Promise<void>;
+    onUndoIntake: (intakeId: string) => Promise<void>;
   }
 
-  let { summary, bpEntries, onNavigate, onStopwatchComplete }: Props = $props();
+  let {
+    summary,
+    bpEntries,
+    todaySchedule,
+    nowHHMM,
+    onNavigate,
+    onStopwatchComplete,
+    onTakeNow,
+    onSkip,
+    onUndoIntake,
+  }: Props = $props();
 </script>
 
 <div class="stack">
+  {#if todaySchedule.length > 0}
+    <TodayScheduleCard
+      schedule={todaySchedule}
+      {nowHHMM}
+      {onTakeNow}
+      {onSkip}
+      onUndo={onUndoIntake}
+    />
+  {/if}
+
   <SeizureTimer onFinish={onStopwatchComplete} />
 
   <section class="card stack-sm" aria-label={t('dashboard.quick_actions_aria')}>

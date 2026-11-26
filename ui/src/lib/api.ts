@@ -12,9 +12,12 @@ import type {
   ImportSummary,
   Locale,
   Medication,
+  MedicationIntake,
   NewBloodPressureEntry,
   NewMedication,
+  NewMedicationIntake,
   NewSeizureEntry,
+  ScheduledDoseItem,
   SeizureEntry,
 } from './types';
 
@@ -61,7 +64,7 @@ export const api = {
   upsertDailyLog: (entry: DailyLogEntry) => call<DailyLogEntry>('upsert_daily_log', { entry }),
   deleteDailyLog: (date: string) => call<void>('delete_daily_log', { date }),
 
-  // Medications
+  // Medications & Dose Intakes
   listMedications: (activeOnly = false) =>
     call<Medication[]>('list_medications', { activeOnly }),
   createMedication: (medication: NewMedication) =>
@@ -69,6 +72,13 @@ export const api = {
   updateMedication: (id: string, medication: NewMedication) =>
     call<Medication>('update_medication', { id, medication }),
   deleteMedication: (id: string) => call<void>('delete_medication', { id }),
+  getDailyDoseSchedule: (date?: string) =>
+    call<ScheduledDoseItem[]>('get_daily_dose_schedule', { date: date ?? null }),
+  recordMedicationIntake: (intake: NewMedicationIntake) =>
+    call<MedicationIntake>('record_medication_intake', { intake }),
+  listMedicationIntakes: (filter?: DateRangeFilter) =>
+    call<MedicationIntake[]>('list_medication_intakes', { filter: filter ?? null }),
+  deleteMedicationIntake: (id: string) => call<void>('delete_medication_intake', { id }),
 
   // Exports & Backup Import
   async exportPdf(options: ExportOptions): Promise<ExportFileResult | null> {
@@ -87,7 +97,7 @@ export const api = {
   },
 
   async exportCsv(
-    dataset: 'blood_pressure' | 'seizures' | 'daily_logs',
+    dataset: 'blood_pressure' | 'seizures' | 'daily_logs' | 'medication_intakes',
     filter?: DateRangeFilter,
   ): Promise<ExportFileResult | null> {
     const locale = getActiveLocale();
@@ -96,7 +106,9 @@ export const api = {
         ? 'med-journal-blood-pressure.csv'
         : dataset === 'seizures'
           ? 'med-journal-seizures.csv'
-          : 'med-journal-daily-log.csv';
+          : dataset === 'medication_intakes'
+            ? 'med-journal-medication-intakes.csv'
+            : 'med-journal-daily-log.csv';
     const targetPath = await trySaveDialog(defaultName, t('export.filter_csv'), ['csv']);
     if (targetPath === 'cancelled') return null;
     return call<ExportFileResult>('export_csv_dataset', {

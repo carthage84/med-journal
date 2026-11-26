@@ -8,7 +8,9 @@
     ExportFileResult,
     LanguagePreference,
     Medication,
+    MedicationIntake,
     Posture,
+    ScheduledDoseItem,
     ThemePreference,
   } from '../types';
   import MedicationsView from './MedicationsView.svelte';
@@ -16,12 +18,30 @@
   interface Props {
     settings: AppSettings;
     medications: Medication[];
+    todaySchedule: ScheduledDoseItem[];
+    intakes: MedicationIntake[];
+    nowHHMM: string;
     systemIsDark: boolean;
     onSettingsSaved: (next: AppSettings) => Promise<void>;
+    onTakeNow: (dose: ScheduledDoseItem) => Promise<void>;
+    onSkip: (dose: ScheduledDoseItem) => Promise<void>;
+    onUndoIntake: (intakeId: string) => Promise<void>;
     onDataChanged: (message: string) => Promise<void>;
   }
 
-  let { settings, medications, systemIsDark, onSettingsSaved, onDataChanged }: Props = $props();
+  let {
+    settings,
+    medications,
+    todaySchedule,
+    intakes,
+    nowHHMM,
+    systemIsDark,
+    onSettingsSaved,
+    onTakeNow,
+    onSkip,
+    onUndoIntake,
+    onDataChanged,
+  }: Props = $props();
 
   type SubTab = 'export' | 'meds' | 'settings';
   let subTab = $state<SubTab>('export');
@@ -271,7 +291,7 @@
           {t('export.btn_pdf')}
         </button>
 
-        <div class="grid-3">
+        <div class="grid-2">
           <button
             type="button"
             class="btn"
@@ -320,6 +340,22 @@
           >
             {t('export.btn_csv_daily')}
           </button>
+          <button
+            type="button"
+            class="btn"
+            disabled={busy}
+            onclick={() =>
+              runExport(
+                () =>
+                  api.exportCsv('medication_intakes', {
+                    from: rangePreset === 'all' ? null : fromDate || null,
+                    to: rangePreset === 'all' ? null : toDate || null,
+                  }),
+                'export.label_csv_intakes',
+              )}
+          >
+            {t('export.btn_csv_intakes')}
+          </button>
         </div>
 
         <button
@@ -363,7 +399,16 @@
       </button>
     </section>
   {:else if subTab === 'meds'}
-    <MedicationsView {medications} onChanged={onDataChanged} />
+    <MedicationsView
+      {medications}
+      {todaySchedule}
+      {intakes}
+      {nowHHMM}
+      {onTakeNow}
+      {onSkip}
+      {onUndoIntake}
+      onChanged={onDataChanged}
+    />
   {:else}
     <form class="card stack" onsubmit={handleSaveSettings} aria-labelledby="settings-heading">
       <h2 id="settings-heading" class="section-title">{t('settings.title')}</h2>

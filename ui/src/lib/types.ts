@@ -125,6 +125,8 @@ export interface Medication {
   started_at: string | null;
   changed_at: string | null;
   notes: string;
+  reminder_enabled: boolean;
+  reminder_times: string[];
 }
 
 export interface NewMedication {
@@ -136,6 +138,41 @@ export interface NewMedication {
   started_at: string | null;
   changed_at: string | null;
   notes: string;
+  reminder_enabled: boolean;
+  reminder_times: string[];
+}
+
+export type IntakeStatus = 'taken' | 'skipped';
+
+export interface MedicationIntake {
+  id: string;
+  medication_id: string;
+  medication_name: string;
+  dosage: string;
+  scheduled_date: string;
+  scheduled_time: string | null;
+  status: IntakeStatus;
+  taken_at: string;
+  notes: string;
+}
+
+export interface NewMedicationIntake {
+  medication_id: string;
+  scheduled_date: string;
+  scheduled_time: string | null;
+  status: IntakeStatus;
+  taken_at: string;
+  notes: string;
+}
+
+export interface ScheduledDoseItem {
+  medication_id: string;
+  medication_name: string;
+  dosage: string;
+  category: MedicationCategory;
+  scheduled_date: string;
+  scheduled_time: string;
+  intake: MedicationIntake | null;
 }
 
 export type ThemePreference = 'system' | 'light' | 'dark';
@@ -215,6 +252,7 @@ export interface ImportSummary {
   seizures_imported: number;
   daily_logs_imported: number;
   medications_imported: number;
+  medication_intakes_imported: number;
   settings_restored: boolean;
 }
 

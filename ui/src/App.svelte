@@ -2,10 +2,22 @@
   import { onMount } from 'svelte';
   import { api, isTauriRuntime } from './lib/api';
   import {
+    formatTimeSeconds,
+    nowLocalIsoSeconds,
+    nowTimeHHMM,
+    todayIso,
+  } from './lib/format';
+  import {
     getLanguagePreference,
     setLanguagePreference,
     t,
   } from './lib/i18n/index.svelte';
+  import {
+    fireDueNotificationsOnce,
+    initNotificationListeners,
+    minutesSinceScheduled,
+    syncMobileReminderSchedules,
+  } from './lib/reminders';
   import {
     applyThemePreference,
     getStoredThemePreference,
@@ -18,10 +30,13 @@
     DailyLogEntry,
     DashboardSummary,
     Medication,
+    MedicationIntake,
+    ScheduledDoseItem,
     SeizureEntry,
     StopwatchCapture,
   } from './lib/types';
   import BottomNav, { type TabId } from './lib/components/BottomNav.svelte';
+  import DueMedicationAlert from './lib/components/DueMedicationAlert.svelte';
   import DashboardView from './lib/components/DashboardView.svelte';
   import BloodPressureView from './lib/components/BloodPressureView.svelte';
   import SeizureView from './lib/components/SeizureView.svelte';
@@ -35,6 +50,7 @@
   let statusTimer: number | undefined;
 
   let systemIsDark = $state(false);
+  let nowHHMM = $state(nowTimeHHMM());
   let settings = $state<AppSettings>({
     theme: getStoredThemePreference(),
     language: getLanguagePreference(),
@@ -49,7 +65,15 @@
   let seizureEntries = $state<SeizureEntry[]>([]);
   let dailyLogs = $state<DailyLogEntry[]>([]);
   let medications = $state<Medication[]>([]);
+  let todaySchedule = $state<ScheduledDoseItem[]>([]);
+  let medicationIntakes = $state<MedicationIntake[]>([]);
   let pendingStopwatch = $state<StopwatchCapture | null>(null);
+
+  const dueDoses = $derived(
+    todaySchedule.filter(
+      (item) => !item.intake && minutesSinceScheduled(item.scheduled_time, nowHHMM) >= 0,
+    ),
+  );
 
   const tabTitleKeys: Record<TabId, string> = {
     dashboard: 'title.dashboard',
@@ -74,13 +98,16 @@
       return;
     }
     try {
-      const [s, sum, bp, sz, dl, meds] = await Promise.all([
+      nowHHMM = nowTimeHHMM();
+      const [s, sum, bp, sz, dl, meds, sched, intakes] = await Promise.all([
         api.getSettings(),
         api.getDashboardSummary(),
         api.listBloodPressure(),
         api.listSeizures(),
         api.listDailyLogs(),
         api.listMedications(false),
+        api.getDailyDoseSchedule(todayIso()),
+        api.listMedicationIntakes(),
       ]);
       settings = s;
       applyThemePreference(s.theme);
@@ -91,7 +118,15 @@
       seizureEntries = sz;
       dailyLogs = dl;
       medications = meds;
+      todaySchedule = sched;
+      medicationIntakes = intakes;
       loadError = '';
+
+      await syncMobileReminderSchedules(meds);
+      const due = sched.filter(
+        (item) => !item.intake && minutesSinceScheduled(item.scheduled_time, nowHHMM) >= 0,
+      );
+      await fireDueNotificationsOnce(due);
     } catch (err) {
       loadError = String(err);
     } finally {
@@ -104,11 +139,54 @@
     showNotice(message);
   }
 
+  async function handleTakeNow(dose: ScheduledDoseItem) {
+    const exactNow = nowLocalIsoSeconds();
+    await api.recordMedicationIntake({
+      medication_id: dose.medication_id,
+      scheduled_date: dose.scheduled_date,
+      scheduled_time: dose.scheduled_time,
+      status: 'taken',
+      taken_at: exactNow,
+      notes: '',
+    });
+    await handleDataChanged(
+      t('reminder.taken_notice', {
+        name: dose.medication_name,
+        dosage: dose.dosage,
+        time: formatTimeSeconds(exactNow),
+      }),
+    );
+  }
+
+  async function handleSkipDose(dose: ScheduledDoseItem) {
+    const exactNow = nowLocalIsoSeconds();
+    await api.recordMedicationIntake({
+      medication_id: dose.medication_id,
+      scheduled_date: dose.scheduled_date,
+      scheduled_time: dose.scheduled_time,
+      status: 'skipped',
+      taken_at: exactNow,
+      notes: '',
+    });
+    await handleDataChanged(
+      t('reminder.skipped_notice', {
+        name: dose.medication_name,
+        time: dose.scheduled_time,
+      }),
+    );
+  }
+
+  async function handleUndoIntake(intakeId: string) {
+    await api.deleteMedicationIntake(intakeId);
+    await handleDataChanged(t('reminder.undone_notice'));
+  }
+
   async function handleSettingsSaved(next: AppSettings) {
     const resolvedLocale = setLanguagePreference(next.language);
     const saved = await api.saveSettings(next, resolvedLocale);
     settings = saved;
     applyThemePreference(saved.theme);
+    await syncMobileReminderSchedules(medications);
     showNotice(t('settings.saved_notice'));
   }
 
@@ -125,10 +203,41 @@
     const unsubStorage = subscribeStorageThemeSync((pref) => {
       settings = { ...settings, theme: pref };
     });
+
+    let unsubNotif: () => void = () => {};
+    void initNotificationListeners((action, payload) => {
+      const exactNow = nowLocalIsoSeconds();
+      void api
+        .recordMedicationIntake({
+          medication_id: payload.medicationId,
+          scheduled_date: payload.scheduledDate ?? todayIso(),
+          scheduled_time: payload.scheduledTime,
+          status: action === 'take_now' ? 'taken' : 'skipped',
+          taken_at: exactNow,
+          notes: '',
+        })
+        .then(() => refreshAll());
+    }).then((fn) => {
+      unsubNotif = fn;
+    });
+
+    const tickId = window.setInterval(() => {
+      const nextHHMM = nowTimeHHMM();
+      if (nextHHMM !== nowHHMM) {
+        nowHHMM = nextHHMM;
+        const due = todaySchedule.filter(
+          (item) => !item.intake && minutesSinceScheduled(item.scheduled_time, nextHHMM) >= 0,
+        );
+        void fireDueNotificationsOnce(due);
+      }
+    }, 30_000);
+
     void refreshAll();
     return () => {
       unsubSystem();
       unsubStorage();
+      unsubNotif();
+      window.clearInterval(tickId);
     };
   });
 </script>
@@ -142,6 +251,15 @@
   </header>
 
   <main class="main-content">
+    {#if !loading && !loadError && dueDoses.length > 0}
+      <DueMedicationAlert
+        {dueDoses}
+        {nowHHMM}
+        onTakeNow={handleTakeNow}
+        onSkip={handleSkipDose}
+      />
+    {/if}
+
     {#if statusNotice}
       <div class="status-banner" role="status" aria-live="polite">
         {statusNotice}
@@ -163,8 +281,13 @@
       <DashboardView
         {summary}
         {bpEntries}
+        {todaySchedule}
+        {nowHHMM}
         onNavigate={(tab) => (activeTab = tab)}
         onStopwatchComplete={handleStopwatchComplete}
+        onTakeNow={handleTakeNow}
+        onSkip={handleSkipDose}
+        onUndoIntake={handleUndoIntake}
       />
     {:else if activeTab === 'bp'}
       <BloodPressureView entries={bpEntries} {settings} onChanged={handleDataChanged} />
@@ -181,8 +304,14 @@
       <ExportSettingsView
         {settings}
         {medications}
+        {todaySchedule}
+        intakes={medicationIntakes}
+        {nowHHMM}
         {systemIsDark}
         onSettingsSaved={handleSettingsSaved}
+        onTakeNow={handleTakeNow}
+        onSkip={handleSkipDose}
+        onUndoIntake={handleUndoIntake}
         onDataChanged={handleDataChanged}
       />
     {/if}
