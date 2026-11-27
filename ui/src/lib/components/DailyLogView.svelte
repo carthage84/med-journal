@@ -31,6 +31,13 @@
   let saving = $state(false);
   let errorMsg = $state('');
 
+  let formEl = $state<HTMLFormElement | null>(null);
+  let formHeadingEl = $state<HTMLHeadingElement | null>(null);
+  let scrollSeq = 0;
+
+  const existingLog = $derived(logs.find((l) => l.date === selectedDate) ?? null);
+  const isEditingExisting = $derived(existingLog !== null);
+
   function loadDateIntoForm(date: string) {
     const existing = logs.find((l) => l.date === date);
     if (existing) {
@@ -58,6 +65,19 @@
   $effect(() => {
     loadDateIntoForm(selectedDate);
   });
+
+  async function startEditLog(date: string) {
+    selectedDate = date;
+    const seq = ++scrollSeq;
+    if (!formEl) return;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    await formEl.scrollIntoView({
+      behavior: reducedMotion ? 'auto' : 'smooth',
+      block: 'start',
+    });
+    if (seq !== scrollSeq) return;
+    formHeadingEl?.focus({ preventScroll: true });
+  }
 
   function toggleSideEffect(effect: string) {
     sideEffects = sideEffects.includes(effect)
@@ -99,10 +119,40 @@
 </script>
 
 <div class="stack">
-  <form class="card stack" onsubmit={handleSubmit} aria-labelledby="daily-form-heading">
+  <form
+    bind:this={formEl}
+    class="card stack"
+    class:card-editing={isEditingExisting}
+    onsubmit={handleSubmit}
+    aria-labelledby="daily-form-heading"
+  >
     <div class="row-between">
-      <h2 id="daily-form-heading" class="section-title">{t('daily.form_title')}</h2>
-      <span class="muted">{t('daily.subtitle')}</span>
+      <div class="row">
+        <h2
+          bind:this={formHeadingEl}
+          tabindex="-1"
+          id="daily-form-heading"
+          class="section-title"
+        >
+          {isEditingExisting ? t('daily.edit_title') : t('daily.form_title')}
+        </h2>
+        {#if isEditingExisting}
+          <span class="badge badge-warn">
+            {t('daily.editing_badge', { date: formatDate(selectedDate) })}
+          </span>
+        {/if}
+      </div>
+      {#if selectedDate !== todayIso()}
+        <button
+          type="button"
+          class="btn btn-ghost"
+          onclick={() => (selectedDate = todayIso())}
+        >
+          {t('daily.back_to_today')}
+        </button>
+      {:else if !isEditingExisting}
+        <span class="muted">{t('daily.subtitle')}</span>
+      {/if}
     </div>
 
     <div class="field">
@@ -205,7 +255,7 @@
     {/if}
 
     <button type="submit" class="btn btn-primary btn-block" disabled={saving}>
-      {saving ? t('daily.saving') : t('daily.save_btn')}
+      {saving ? t('daily.saving') : isEditingExisting ? t('daily.update_btn') : t('daily.save_btn')}
     </button>
   </form>
 
@@ -219,10 +269,19 @@
       </div>
     {:else}
       {#each logs.slice(0, 14) as log (log.date)}
-        <article class="card stack-sm">
+        <article class="card stack-sm" class:history-editing={log.date === selectedDate}>
           <div class="row-between">
-            <strong>{formatDate(log.date)}</strong>
-            <button type="button" class="btn btn-ghost" onclick={() => (selectedDate = log.date)}>
+            <div class="row">
+              <strong>{formatDate(log.date)}</strong>
+              {#if log.date === selectedDate}
+                <span class="badge badge-warn">{t('daily.editing_now')}</span>
+              {/if}
+            </div>
+            <button
+              type="button"
+              class="btn btn-ghost"
+              onclick={() => void startEditLog(log.date)}
+            >
               {t('daily.edit')}
             </button>
           </div>
@@ -261,3 +320,9 @@
     {/if}
   </section>
 </div>
+
+<style>
+  .history-editing {
+    border-color: var(--edit-border);
+  }
+</style>

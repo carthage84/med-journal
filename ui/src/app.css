@@ -46,6 +46,13 @@
   --pulse-light: #9333ea;
   --pulse-dark: #e879f9;
 
+  --edit-surface-light: #fff7ed;
+  --edit-surface-dark: #251e16;
+  --edit-field-light: #fffbf5;
+  --edit-field-dark: #2d241a;
+  --edit-border-light: #d97706;
+  --edit-border-dark: #d97706;
+
   /* Resolved semantic tokens (fallback before @supports light-dark) */
   --bg: var(--bg-light);
   --surface: var(--surface-light);
@@ -66,6 +73,9 @@
   --info: var(--info-light);
   --info-soft: var(--info-soft-light);
   --pulse: var(--pulse-light);
+  --edit-surface: var(--edit-surface-light);
+  --edit-field: var(--edit-field-light);
+  --edit-border: var(--edit-border-light);
 
   --scrollbar-track: #e6ecee;
   --scrollbar-thumb: #7b8b94;
@@ -101,6 +111,9 @@
     --info: var(--info-dark);
     --info-soft: var(--info-soft-dark);
     --pulse: var(--pulse-dark);
+    --edit-surface: var(--edit-surface-dark);
+    --edit-field: var(--edit-field-dark);
+    --edit-border: var(--edit-border-dark);
     --scrollbar-track: #182026;
     --scrollbar-thumb: #607280;
     --select-chevron: var(--select-chevron-dark);
@@ -126,6 +139,9 @@
     --info: light-dark(var(--info-light), var(--info-dark));
     --info-soft: light-dark(var(--info-soft-light), var(--info-soft-dark));
     --pulse: light-dark(var(--pulse-light), var(--pulse-dark));
+    --edit-surface: light-dark(var(--edit-surface-light), var(--edit-surface-dark));
+    --edit-field: light-dark(var(--edit-field-light), var(--edit-field-dark));
+    --edit-border: light-dark(var(--edit-border-light), var(--edit-border-dark));
     --scrollbar-track: light-dark(#e6ecee, #182026);
     --scrollbar-thumb: light-dark(#7b8b94, #607280);
   }
@@ -160,7 +176,7 @@ html {
   line-height: 1.45;
   -webkit-text-size-adjust: 100%;
   scroll-padding-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + 1rem);
-  scroll-padding-top: calc(3.5rem + env(safe-area-inset-top, 0px));
+  scroll-padding-top: calc(4rem + env(safe-area-inset-top, 0px));
 }
 
 body {
@@ -213,6 +229,8 @@ input:not([type='checkbox'], [type='radio']),
 select,
 textarea {
   width: 100%;
+  min-inline-size: 0;
+  max-inline-size: 100%;
   font-size: max(1rem, 1em);
   padding: 0.6rem 0.75rem;
   min-block-size: 48px;
@@ -318,6 +336,18 @@ dialog::backdrop {
   container-type: inline-size;
 }
 
+.card-editing {
+  background: var(--edit-surface);
+  border-color: var(--edit-border);
+}
+
+.card-editing input:not([type='checkbox'], [type='radio']),
+.card-editing select,
+.card-editing textarea,
+.card-editing details.panel {
+  background-color: var(--edit-field);
+}
+
 .card-header {
   display: flex;
   align-items: center;
@@ -339,6 +369,7 @@ dialog::backdrop {
 .field {
   display: grid;
   gap: 0.28rem;
+  min-inline-size: 0;
 }
 
 .field > label {
@@ -352,10 +383,28 @@ dialog::backdrop {
   gap: 0.65rem;
 }
 
+.grid-datetime-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: 0.65rem;
+}
+
 .grid-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.55rem;
+}
+
+@container (inline-size < 400px) {
+  .grid-datetime-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (inline-size < 320px) {
+  .grid-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @container (inline-size < 300px) {

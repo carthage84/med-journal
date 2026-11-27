@@ -248,7 +248,7 @@
       </fieldset>
     {/if}
 
-    <div class="grid-2">
+    <div class="grid-datetime-pair">
       <div class="field">
         <label for="bp-dt">{t('bp.datetime')}</label>
         <input

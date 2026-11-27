@@ -30,6 +30,12 @@ export function compute12hPair(firstTime: string): [string, string] {
   return pair[0] <= pair[1] ? pair : [pair[1], pair[0]];
 }
 
+export function is12hPair(times: string[]): boolean {
+  if (times.length !== 2) return false;
+  const expected = compute12hPair(times[0]);
+  return expected[0] === times[0] && expected[1] === times[1];
+}
+
 export function minutesSinceScheduled(scheduledHHMM: string, nowHHMM: string): number {
   const toMin = (hhmm: string) => {
     const [h, m] = hhmm.split(':').map((n) => Number.parseInt(n, 10));

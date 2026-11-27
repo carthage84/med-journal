@@ -9,11 +9,7 @@
     todayIso,
   } from '../format';
   import { t } from '../i18n/index.svelte';
-  import {
-    checkNotificationPermission,
-    compute12hPair,
-    ensureNotificationPermission,
-  } from '../reminders';
+  import { checkNotificationPermission, ensureNotificationPermission } from '../reminders';
   import type {
     Medication,
     MedicationCategory,
@@ -21,6 +17,7 @@
     ScheduledDoseItem,
   } from '../types';
   import ConfirmDialog from './ConfirmDialog.svelte';
+  import ReminderTimesEditor from './ReminderTimesEditor.svelte';
   import TodayScheduleCard from './TodayScheduleCard.svelte';
 
   interface Props {
@@ -53,9 +50,8 @@
   let changedAt = $state('');
   let notes = $state('');
   let reminderEnabled = $state(true);
-  let firstDoseTime = $state('08:00');
   let reminderTimes = $state<string[]>(['08:00', '20:00']);
-  let customTimeInput = $state('14:00');
+  let newRemEditorKey = $state(0);
 
   let saving = $state(false);
   let errorMsg = $state('');
@@ -63,37 +59,14 @@
   let editingReminderMedId = $state<string | null>(null);
   let editReminderEnabled = $state(false);
   let editReminderTimes = $state<string[]>([]);
-  let editFirstTime = $state('08:00');
-  let editCustomTime = $state('14:00');
 
   let notifGranted = $state(true);
-
-  const pair12h = $derived(compute12hPair(firstDoseTime));
-  const editPair12h = $derived(compute12hPair(editFirstTime));
 
   $effect(() => {
     void checkNotificationPermission().then((ok) => {
       notifGranted = ok;
     });
   });
-
-  function apply12hToNew() {
-    reminderEnabled = true;
-    reminderTimes = [...pair12h];
-    if (!schedule.trim()) {
-      schedule = `${pair12h[0]} & ${pair12h[1]} (12h)`;
-    }
-  }
-
-  function addCustomTimeToNew() {
-    if (!customTimeInput || reminderTimes.includes(customTimeInput)) return;
-    reminderEnabled = true;
-    reminderTimes = [...reminderTimes, customTimeInput].sort();
-  }
-
-  function removeNewTime(time: string) {
-    reminderTimes = reminderTimes.filter((tItem) => tItem !== time);
-  }
 
   async function requestOsNotifications() {
     const ok = await ensureNotificationPermission();
@@ -137,7 +110,8 @@
       changedAt = '';
       notes = '';
       reminderEnabled = true;
-      reminderTimes = [...compute12hPair(firstDoseTime)];
+      reminderTimes = ['08:00', '20:00'];
+      newRemEditorKey += 1;
       await onChanged(t('meds.added_notice'));
     } catch (err) {
       errorMsg = String(err);
@@ -149,8 +123,8 @@
   function startEditReminders(med: Medication) {
     editingReminderMedId = med.id;
     editReminderEnabled = med.reminder_enabled;
-    editReminderTimes = [...med.reminder_times];
-    editFirstTime = med.reminder_times[0] ?? '08:00';
+    editReminderTimes =
+      med.reminder_times.length > 0 ? [...med.reminder_times] : ['08:00', '20:00'];
   }
 
   async function saveEditReminders(med: Medication) {
@@ -291,42 +265,13 @@
       </label>
 
       {#if reminderEnabled}
-        <div class="grid-2">
-          <div class="field">
-            <label for="rem-first">{t('reminder.first_dose_time')}</label>
-            <input id="rem-first" type="time" bind:value={firstDoseTime} />
-          </div>
-          <div class="field" style="align-self: end">
-            <button type="button" class="btn btn-block" onclick={apply12hToNew}>
-              {t('reminder.apply_12h', { t1: pair12h[0], t2: pair12h[1] })}
-            </button>
-          </div>
-        </div>
-
-        <div class="row">
-          <input
-            type="time"
-            aria-label={t('reminder.add_time')}
-            style="width: auto; flex: 1"
-            bind:value={customTimeInput}
+        {#key newRemEditorKey}
+          <ReminderTimesEditor
+            times={reminderTimes}
+            idPrefix="new-med-rem"
+            onChange={(next) => (reminderTimes = next)}
           />
-          <button type="button" class="btn" onclick={addCustomTimeToNew}>
-            + {t('reminder.add_time')}
-          </button>
-        </div>
-
-        <div class="chip-group">
-          {#each reminderTimes as time}
-            <button
-              type="button"
-              class="chip active"
-              aria-label={t('reminder.remove_time_aria', { time })}
-              onclick={() => removeNewTime(time)}
-            >
-              {time} ×
-            </button>
-          {/each}
-        </div>
+        {/key}
       {/if}
     </fieldset>
 
@@ -402,48 +347,20 @@
           {/if}
 
           {#if editingReminderMedId === med.id}
-            <div class="edit-rem-box stack-sm">
+            <div class="edit-rem-box card-editing stack-sm">
+              <div class="row-between">
+                <span class="badge badge-warn">{t('reminder.editing_badge')}</span>
+              </div>
               <label class="check-row">
                 <input type="checkbox" bind:checked={editReminderEnabled} />
                 <span>{t('reminder.enable')}</span>
               </label>
               {#if editReminderEnabled}
-                <div class="row">
-                  <input type="time" style="width: auto" bind:value={editFirstTime} />
-                  <button
-                    type="button"
-                    class="btn"
-                    onclick={() => (editReminderTimes = [...editPair12h])}
-                  >
-                    {t('reminder.apply_12h', { t1: editPair12h[0], t2: editPair12h[1] })}
-                  </button>
-                </div>
-                <div class="row">
-                  <input type="time" style="width: auto" bind:value={editCustomTime} />
-                  <button
-                    type="button"
-                    class="btn"
-                    onclick={() => {
-                      if (editCustomTime && !editReminderTimes.includes(editCustomTime)) {
-                        editReminderTimes = [...editReminderTimes, editCustomTime].sort();
-                      }
-                    }}
-                  >
-                    + {t('reminder.add_time')}
-                  </button>
-                </div>
-                <div class="chip-group">
-                  {#each editReminderTimes as time}
-                    <button
-                      type="button"
-                      class="chip active"
-                      onclick={() =>
-                        (editReminderTimes = editReminderTimes.filter((x) => x !== time))}
-                    >
-                      {time} ×
-                    </button>
-                  {/each}
-                </div>
+                <ReminderTimesEditor
+                  times={editReminderTimes}
+                  idPrefix={`edit-rem-${med.id}`}
+                  onChange={(next) => (editReminderTimes = next)}
+                />
               {/if}
               <div class="row">
                 <button
@@ -548,10 +465,9 @@
   }
 
   .edit-rem-box {
-    background: var(--surface-alt);
-    border: 1px solid var(--border);
+    border: 1px solid var(--edit-border);
     border-radius: var(--radius-sm);
-    padding: 0.65rem;
+    padding: 0.7rem;
   }
 
   .history-row {
