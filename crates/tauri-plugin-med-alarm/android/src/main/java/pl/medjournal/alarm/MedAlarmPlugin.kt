@@ -76,15 +76,11 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun pickAlarmSound(invoke: Invoke) {
         val args = invoke.parseArgs(PickSoundArgs::class.java)
-        stopPreviewInternal()
         val existingUri: Uri? = parseAndroidUri(args.currentUri)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
 
         val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-            putExtra(
-                RingtoneManager.EXTRA_RINGTONE_TYPE,
-                RingtoneManager.TYPE_ALARM or RingtoneManager.TYPE_RINGTONE,
-            )
+            putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
             putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
             putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
             putExtra(
@@ -98,7 +94,15 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
                 putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, it)
             }
         }
-        startActivityForResult(invoke, intent, "onSoundPicked")
+
+        activity.runOnUiThread {
+            stopPreviewInternal()
+            try {
+                startActivityForResult(invoke, intent, "onSoundPicked")
+            } catch (err: Exception) {
+                invoke.reject("Failed to open sound picker: ${err.message}")
+            }
+        }
     }
 
     @ActivityCallback
