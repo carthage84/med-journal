@@ -10,6 +10,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
+import android.provider.OpenableColumns
 import androidx.activity.result.ActivityResult
 import androidx.appcompat.app.AppCompatActivity
 import app.tauri.annotation.ActivityCallback
@@ -117,16 +119,7 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
             return
         }
 
-        val ringtone = RingtoneManager.getRingtone(activity.applicationContext, uri)
-        val title = try {
-            ringtone?.getTitle(activity.applicationContext)
-        } catch (_: Exception) {
-            null
-        } ?: uri.lastPathSegment ?: "System alarm"
-        try {
-            ringtone?.stop()
-        } catch (_: Exception) {
-        }
+        val title = resolveSoundTitle(uri)
 
         val ret = JSObject().apply {
             put("uri", uri.toString())
@@ -134,6 +127,30 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
             put("isSystem", true)
         }
         invoke.resolve(ret)
+    }
+
+    private fun resolveSoundTitle(uri: Uri): String {
+        val appCtx = activity.applicationContext
+        try {
+            appCtx.contentResolver.query(
+                uri,
+                arrayOf(MediaStore.MediaColumns.TITLE, OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val titleIdx = cursor.getColumnIndex(MediaStore.MediaColumns.TITLE)
+                    val titleVal = if (titleIdx >= 0) cursor.getString(titleIdx) else null
+                    if (!titleVal.isNullOrBlank()) return titleVal
+                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val nameVal = if (nameIdx >= 0) cursor.getString(nameIdx) else null
+                    if (!nameVal.isNullOrBlank()) return nameVal
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return uri.lastPathSegment ?: "System alarm"
     }
 
     @Command
