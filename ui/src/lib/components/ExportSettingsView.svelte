@@ -57,7 +57,24 @@
   }: Props = $props();
 
   type SubTab = 'export' | 'meds' | 'settings';
-  let subTab = $state<SubTab>('export');
+  const SUBTAB_KEY = 'med-journal-more-subtab';
+  function loadInitialSubTab(): SubTab {
+    try {
+      const v = sessionStorage.getItem(SUBTAB_KEY);
+      if (v === 'export' || v === 'meds' || v === 'settings') return v;
+    } catch {
+      // ignore
+    }
+    return 'export';
+  }
+  let subTab = $state<SubTab>(loadInitialSubTab());
+  $effect(() => {
+    try {
+      sessionStorage.setItem(SUBTAB_KEY, subTab);
+    } catch {
+      // ignore
+    }
+  });
 
   // Export options state
   let rangePreset = $state<'7d' | '30d' | '90d' | 'all' | 'custom'>('30d');
@@ -88,6 +105,9 @@
   let alarmVibrate = $state(true);
   let nativeAlarmSupported = $state(false);
   let testingSound = $state(false);
+  let alarmError = $state('');
+  let settingsDirty = $state(false);
+  let testSoundTimer: number | undefined;
 
   const systemLangName = $derived(t(`lang.name.${detectSystemLocale()}`));
   const selectedBuiltinTone = $derived(normalizeBuiltinTone(alarmSoundUri));
@@ -99,38 +119,50 @@
   });
 
   $effect(() => {
-    theme = settings.theme;
-    language = settings.language;
-    defaultArm = settings.default_arm;
-    defaultPosture = settings.default_posture;
-    showCycleTracking = settings.show_cycle_tracking;
-    patientLabel = settings.patient_label;
-    diagnosisNote = settings.diagnosis_note;
-    alarmMode = settings.alarm_mode;
-    alarmSoundUri = settings.alarm_sound_uri;
-    alarmSoundName = settings.alarm_sound_name;
-    alarmSnoozeMinutes = settings.alarm_snooze_minutes;
-    alarmVibrate = settings.alarm_vibrate;
+    // Only sync from backend settings when user doesn't have unsaved local edits
+    // (prevents Android focus refresh after Ringtone Picker from clobbering picked sound).
+    const s = settings;
+    if (settingsDirty) return;
+    theme = s.theme;
+    language = s.language;
+    defaultArm = s.default_arm;
+    defaultPosture = s.default_posture;
+    showCycleTracking = s.show_cycle_tracking;
+    patientLabel = s.patient_label;
+    diagnosisNote = s.diagnosis_note;
+    alarmMode = s.alarm_mode;
+    alarmSoundUri = s.alarm_sound_uri;
+    alarmSoundName = s.alarm_sound_name;
+    alarmSnoozeMinutes = s.alarm_snooze_minutes;
+    alarmVibrate = s.alarm_vibrate;
   });
 
   onDestroy(() => {
+    if (testSoundTimer) window.clearTimeout(testSoundTimer);
     stopAlarmTone();
     void stopSystemPreviewSound();
   });
 
   async function handlePickSystemSound() {
+    alarmError = '';
     try {
       const picked = await pickSystemAlarmSound(alarmSoundUri, t('alarm.picker_title'));
       if (picked) {
         alarmSoundUri = picked.uri;
         alarmSoundName = picked.title;
+        settingsDirty = true;
       }
     } catch (err) {
-      exportError = String(err);
+      alarmError = String(err);
     }
   }
 
   async function handleToggleTestSound() {
+    alarmError = '';
+    if (testSoundTimer) {
+      window.clearTimeout(testSoundTimer);
+      testSoundTimer = undefined;
+    }
     if (testingSound) {
       testingSound = false;
       stopAlarmTone();
@@ -141,11 +173,13 @@
     if (nativeAlarmSupported) {
       try {
         await previewSystemAlarmSound(alarmSoundUri);
-        window.setTimeout(() => {
+        testSoundTimer = window.setTimeout(() => {
           testingSound = false;
+          testSoundTimer = undefined;
         }, 3500);
-      } catch {
+      } catch (err) {
         testingSound = false;
+        alarmError = String(err);
       }
     } else {
       previewAlarmTone(selectedBuiltinTone, () => {
@@ -247,9 +281,15 @@
 
   async function handleSaveSettings(e: SubmitEvent) {
     e.preventDefault();
+    if (testSoundTimer) {
+      window.clearTimeout(testSoundTimer);
+      testSoundTimer = undefined;
+    }
     stopAlarmTone();
     await stopSystemPreviewSound();
     testingSound = false;
+    alarmError = '';
+    settingsDirty = false;
     await onSettingsSaved({
       theme,
       language,
@@ -491,7 +531,13 @@
       onChanged={onDataChanged}
     />
   {:else}
-    <form class="card stack" onsubmit={handleSaveSettings} aria-labelledby="settings-heading">
+    <form
+      class="card stack"
+      onsubmit={handleSaveSettings}
+      oninput={() => (settingsDirty = true)}
+      onchange={() => (settingsDirty = true)}
+      aria-labelledby="settings-heading"
+    >
       <h2 id="settings-heading" class="section-title">{t('settings.title')}</h2>
 
       <fieldset>
@@ -605,6 +651,9 @@
                 </button>
               </div>
               <p class="muted" style="font-size: 0.8rem">{t('alarm.desktop_sound_hint')}</p>
+            {/if}
+            {#if alarmError}
+              <p class="error-text" role="alert">{alarmError}</p>
             {/if}
           </div>
 

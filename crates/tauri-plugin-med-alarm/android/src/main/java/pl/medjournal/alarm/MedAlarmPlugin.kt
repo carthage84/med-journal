@@ -4,12 +4,14 @@ import android.app.Activity
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.result.ActivityResult
+import androidx.appcompat.app.AppCompatActivity
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -38,16 +40,42 @@ class SnoozeArgs {
 
 @TauriPlugin
 class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
+    private val lock = Any()
+    private var previewRingtone: Ringtone? = null
     private var previewPlayer: MediaPlayer? = null
     private val previewHandler = Handler(Looper.getMainLooper())
     private val stopPreviewRunnable = Runnable { stopPreviewInternal() }
 
+    private fun parseAndroidUri(raw: String?): Uri? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        if (!trimmed.startsWith("content://") &&
+            !trimmed.startsWith("file://") &&
+            !trimmed.startsWith("android.resource://")
+        ) {
+            return null
+        }
+        return try {
+            Uri.parse(trimmed)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun candidateSoundUris(raw: String?): List<Uri> {
+        val result = mutableListOf<Uri>()
+        parseAndroidUri(raw)?.let { result.add(it) }
+        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)?.let { result.add(it) }
+        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)?.let { result.add(it) }
+        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)?.let { result.add(it) }
+        return result.distinct()
+    }
+
     @Command
     fun pickAlarmSound(invoke: Invoke) {
         val args = invoke.parseArgs(PickSoundArgs::class.java)
-        val existingUri: Uri? = args.currentUri
-            ?.takeIf { it.isNotBlank() }
-            ?.let { Uri.parse(it) }
+        stopPreviewInternal()
+        val existingUri: Uri? = parseAndroidUri(args.currentUri)
             ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
 
         val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
@@ -74,7 +102,7 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
     @ActivityCallback
     fun onSoundPicked(invoke: Invoke, result: ActivityResult) {
         if (result.resultCode != Activity.RESULT_OK || result.data == null) {
-            invoke.resolve(null)
+            invoke.resolve()
             return
         }
         val uri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -85,12 +113,21 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
         }
 
         if (uri == null) {
-            invoke.resolve(null)
+            invoke.resolve()
             return
         }
 
-        val ringtone = RingtoneManager.getRingtone(activity, uri)
-        val title = ringtone?.getTitle(activity) ?: uri.lastPathSegment ?: "System alarm"
+        val ringtone = RingtoneManager.getRingtone(activity.applicationContext, uri)
+        val title = try {
+            ringtone?.getTitle(activity.applicationContext)
+        } catch (_: Exception) {
+            null
+        } ?: uri.lastPathSegment ?: "System alarm"
+        try {
+            ringtone?.stop()
+        } catch (_: Exception) {
+        }
+
         val ret = JSObject().apply {
             put("uri", uri.toString())
             put("title", title)
@@ -102,39 +139,82 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun previewAlarmSound(invoke: Invoke) {
         val args = invoke.parseArgs(PreviewSoundArgs::class.java)
-        stopPreviewInternal()
-        val uri = args.soundUri?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) }
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-
-        if (uri == null) {
+        val uris = candidateSoundUris(args.soundUri)
+        if (uris.isEmpty()) {
             invoke.resolve()
             return
         }
 
-        try {
+        previewHandler.post {
+            stopPreviewInternal()
             val attrs = AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ALARM)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
-            previewPlayer = MediaPlayer().apply {
-                setAudioAttributes(attrs)
-                setDataSource(activity, uri)
-                isLooping = false
-                prepare()
-                start()
+
+            var lastErr: Exception? = null
+            val appCtx = activity.applicationContext
+
+            // 1. Prefer Android Ringtone API (uses system IRingtonePlayer; works reliably with system URIs)
+            for (uri in uris) {
+                try {
+                    val rt = RingtoneManager.getRingtone(appCtx, uri)
+                    if (rt != null) {
+                        rt.audioAttributes = attrs
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            rt.isLooping = false
+                        }
+                        rt.play()
+                        synchronized(lock) {
+                            previewRingtone = rt
+                        }
+                        previewHandler.postDelayed(stopPreviewRunnable, 3500L)
+                        invoke.resolve()
+                        return@post
+                    }
+                } catch (err: Exception) {
+                    lastErr = err
+                }
             }
-            previewHandler.postDelayed(stopPreviewRunnable, 3500L)
-            invoke.resolve()
-        } catch (err: Exception) {
-            invoke.reject("Failed to play alarm sound: ${err.message}")
+
+            // 2. Fallback to MediaPlayer with guaranteed release on error/completion
+            for (uri in uris) {
+                var mp: MediaPlayer? = null
+                try {
+                    mp = MediaPlayer().apply {
+                        setAudioAttributes(attrs)
+                        setDataSource(appCtx, uri)
+                        isLooping = false
+                        setOnCompletionListener { stopPreviewInternal() }
+                        setOnErrorListener { _, _, _ ->
+                            stopPreviewInternal()
+                            true
+                        }
+                        prepare()
+                        start()
+                    }
+                    synchronized(lock) {
+                        previewPlayer = mp
+                    }
+                    previewHandler.postDelayed(stopPreviewRunnable, 3500L)
+                    invoke.resolve()
+                    return@post
+                } catch (err: Exception) {
+                    lastErr = err
+                    mp?.let { releasePlayerSafely(it) }
+                }
+            }
+
+            invoke.reject("Failed to play alarm sound: ${lastErr?.message ?: "no playable sound"}")
         }
     }
 
     @Command
     fun stopPreviewSound(invoke: Invoke) {
-        stopPreviewInternal()
-        invoke.resolve()
+        previewHandler.post {
+            stopPreviewInternal()
+            invoke.resolve()
+        }
     }
 
     @Command
@@ -188,15 +268,52 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve(JSObject().apply { put("actions", arr) })
     }
 
+    override fun onPause(activity: AppCompatActivity) {
+        stopPreviewInternal()
+        super.onPause(activity)
+    }
+
+    override fun onDestroy(activity: AppCompatActivity) {
+        stopPreviewInternal()
+        super.onDestroy(activity)
+    }
+
+    private fun releasePlayerSafely(mp: MediaPlayer) {
+        try {
+            mp.setOnCompletionListener(null)
+            mp.setOnErrorListener(null)
+        } catch (_: Exception) {
+        }
+        try {
+            if (mp.isPlaying) mp.stop()
+        } catch (_: Exception) {
+        }
+        try {
+            mp.reset()
+        } catch (_: Exception) {
+        }
+        try {
+            mp.release()
+        } catch (_: Exception) {
+        }
+    }
+
     private fun stopPreviewInternal() {
         previewHandler.removeCallbacks(stopPreviewRunnable)
-        previewPlayer?.let {
+        val rt: Ringtone?
+        val mp: MediaPlayer?
+        synchronized(lock) {
+            rt = previewRingtone
+            previewRingtone = null
+            mp = previewPlayer
+            previewPlayer = null
+        }
+        rt?.let {
             try {
                 if (it.isPlaying) it.stop()
-                it.release()
             } catch (_: Exception) {
             }
         }
-        previewPlayer = null
+        mp?.let { releasePlayerSafely(it) }
     }
 }

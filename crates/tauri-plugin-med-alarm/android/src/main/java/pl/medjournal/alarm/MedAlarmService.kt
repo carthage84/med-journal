@@ -177,45 +177,68 @@ class MedAlarmService : Service() {
 
     private fun startAlarmAudio(soundUriStr: String) {
         stopAlarmAudio()
-        val chosenUri: Uri? = if (soundUriStr.isNotBlank()) {
-            Uri.parse(soundUriStr)
+        val trimmed = soundUriStr.trim()
+        val chosenUri: Uri? = if (trimmed.startsWith("content://") ||
+            trimmed.startsWith("file://") ||
+            trimmed.startsWith("android.resource://")
+        ) {
+            try {
+                Uri.parse(trimmed)
+            } catch (_: Exception) {
+                null
+            }
         } else {
             null
         }
-        val fallbackUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val fallbackUris = listOfNotNull(
+            chosenUri,
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+        ).distinct()
 
         val attrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
 
-        for (uri in listOfNotNull(chosenUri, fallbackUri)) {
+        for (uri in fallbackUris) {
+            var mp: MediaPlayer? = null
             try {
-                val mp = MediaPlayer().apply {
+                mp = MediaPlayer().apply {
                     setAudioAttributes(attrs)
                     setDataSource(this@MedAlarmService, uri)
                     isLooping = true
+                    setOnErrorListener { _, _, _ -> true }
                     prepare()
                     start()
                 }
                 player = mp
                 return
             } catch (_: Exception) {
-                // Try fallback system alarm URI
+                mp?.let { releaseMediaPlayer(it) }
             }
         }
     }
 
-    private fun stopAlarmAudio() {
-        player?.let {
-            try {
-                if (it.isPlaying) it.stop()
-                it.release()
-            } catch (_: Exception) {
-            }
+    private fun releaseMediaPlayer(mp: MediaPlayer) {
+        try {
+            mp.setOnErrorListener(null)
+            if (mp.isPlaying) mp.stop()
+        } catch (_: Exception) {
         }
+        try {
+            mp.reset()
+        } catch (_: Exception) {
+        }
+        try {
+            mp.release()
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun stopAlarmAudio() {
+        player?.let { releaseMediaPlayer(it) }
         player = null
     }
 

@@ -51,7 +51,27 @@
   import DailyLogView from './lib/components/DailyLogView.svelte';
   import ExportSettingsView from './lib/components/ExportSettingsView.svelte';
 
-  let activeTab = $state<TabId>('dashboard');
+  const ACTIVE_TAB_KEY = 'med-journal-active-tab';
+  function loadInitialTab(): TabId {
+    try {
+      const v = sessionStorage.getItem(ACTIVE_TAB_KEY);
+      if (v === 'dashboard' || v === 'bp' || v === 'seizures' || v === 'daily' || v === 'more') {
+        return v;
+      }
+    } catch {
+      // ignore
+    }
+    return 'dashboard';
+  }
+
+  let activeTab = $state<TabId>(loadInitialTab());
+  $effect(() => {
+    try {
+      sessionStorage.setItem(ACTIVE_TAB_KEY, activeTab);
+    } catch {
+      // ignore
+    }
+  });
   let loading = $state(true);
   let loadError = $state('');
   let statusNotice = $state('');
