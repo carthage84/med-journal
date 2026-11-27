@@ -58,6 +58,9 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::stop_ringing_alarm,
             commands::snooze_ringing_alarm,
             commands::take_pending_alarm_actions,
+            commands::share_exported_file,
+            commands::save_exported_file,
+            commands::pick_json_file,
         ])
         .setup(|app, api| {
             #[cfg(mobile)]

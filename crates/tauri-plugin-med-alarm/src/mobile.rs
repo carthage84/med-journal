@@ -1,6 +1,7 @@
 use crate::models::{
     AlarmSoundInfo, NativeAlarmSpec, PendingActionsResponse, PendingAlarmAction, PickSoundArgs,
-    PreviewSoundArgs, SnoozeArgs, SyncAlarmsArgs,
+    PickedTextFile, PreviewSoundArgs, SaveFileArgs, SavedDocumentInfo, ShareFileArgs, SnoozeArgs,
+    SyncAlarmsArgs,
 };
 use tauri::{
     AppHandle, Runtime,
@@ -70,5 +71,23 @@ impl<R: Runtime> MedAlarm<R> {
             .run_mobile_plugin("takePendingAlarmActions", ())
             .map_err(crate::Error::from)?;
         Ok(resp.actions)
+    }
+
+    pub fn share_exported_file(&self, args: ShareFileArgs) -> crate::Result<()> {
+        self.0
+            .run_mobile_plugin::<()>("shareFile", args)
+            .map_err(Into::into)
+    }
+
+    pub fn save_exported_file(&self, args: SaveFileArgs) -> crate::Result<Option<SavedDocumentInfo>> {
+        self.0
+            .run_mobile_plugin("saveFile", args)
+            .map_err(Into::into)
+    }
+
+    pub fn pick_json_file(&self) -> crate::Result<Option<PickedTextFile>> {
+        self.0
+            .run_mobile_plugin("pickJsonFile", ())
+            .map_err(Into::into)
     }
 }

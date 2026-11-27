@@ -125,3 +125,44 @@ export async function takePendingNativeAlarmActions(): Promise<PendingAlarmActio
     return [];
   }
 }
+
+export interface SavedDocumentInfo {
+  uri: string;
+  displayName: string;
+}
+
+export interface PickedTextFile {
+  displayName: string;
+  content: string;
+}
+
+export async function shareExportedFile(
+  filePath: string,
+  mimeType: string,
+  title?: string,
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke('plugin:med-alarm|share_exported_file', {
+    filePath,
+    mimeType,
+    title: title ?? null,
+  });
+}
+
+export async function saveExportedFile(
+  sourcePath: string,
+  filename: string,
+  mimeType: string,
+): Promise<SavedDocumentInfo | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<SavedDocumentInfo | null>('plugin:med-alarm|save_exported_file', {
+    sourcePath,
+    filename,
+    mimeType,
+  });
+}
+
+export async function pickNativeJsonFile(): Promise<PickedTextFile | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<PickedTextFile | null>('plugin:med-alarm|pick_json_file');
+}

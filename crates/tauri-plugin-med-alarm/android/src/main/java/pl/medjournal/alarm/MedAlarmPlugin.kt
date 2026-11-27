@@ -1,6 +1,7 @@
 package pl.medjournal.alarm
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
@@ -18,6 +19,7 @@ import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.activity.result.ActivityResult
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.FileProvider
 import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
@@ -27,6 +29,7 @@ import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import org.json.JSONObject
+import java.io.File
 
 @InvokeArg
 class PickSoundArgs {
@@ -46,6 +49,20 @@ class SnoozeArgs {
     var minutes: Int = 10
 }
 
+@InvokeArg
+class ShareFileArgs {
+    var filePath: String? = null
+    var mimeType: String? = null
+    var title: String? = null
+}
+
+@InvokeArg
+class SaveFileArgs {
+    var sourcePath: String? = null
+    var filename: String? = null
+    var mimeType: String? = null
+}
+
 @TauriPlugin
 class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
     companion object {
@@ -58,6 +75,10 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
     private var previewPlayer: MediaPlayer? = null
     private var previewVibrator: Vibrator? = null
     private var isLoopingPlayback: Boolean = false
+    @Volatile
+    private var pendingSaveSourcePath: String? = null
+    @Volatile
+    private var pendingSaveFilename: String = "export"
     private val previewHandler = Handler(Looper.getMainLooper())
     private val stopPreviewRunnable = Runnable { stopPreviewInternal() }
     private val keepLoopingRunnable = object : Runnable {
@@ -345,6 +366,187 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
             )
         }
         invoke.resolve(JSObject().apply { put("actions", arr) })
+    }
+
+    private fun cleanMimeType(raw: String?): String {
+        val base = raw?.substringBefore(';')?.trim().orEmpty()
+        return if (base.isNotEmpty()) base else "*/*"
+    }
+
+    private fun resolveDisplayName(uri: Uri, fallback: String): String {
+        val appCtx = activity.applicationContext
+        try {
+            appCtx.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    val value = if (idx >= 0) cursor.getString(idx) else null
+                    if (!value.isNullOrBlank()) return value
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return uri.lastPathSegment ?: fallback
+    }
+
+    @Command
+    fun shareFile(invoke: Invoke) {
+        val args = invoke.parseArgs(ShareFileArgs::class.java)
+        val path = args.filePath?.trim().orEmpty()
+        if (path.isEmpty()) {
+            invoke.reject("Missing file path")
+            return
+        }
+        val file = File(path)
+        if (!file.exists()) {
+            invoke.reject("Exported file not found: $path")
+            return
+        }
+
+        val mime = cleanMimeType(args.mimeType)
+        val appCtx = activity.applicationContext
+        val authority = "${appCtx.packageName}.fileprovider"
+
+        activity.runOnUiThread {
+            try {
+                val contentUri = FileProvider.getUriForFile(appCtx, authority, file)
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = mime
+                    putExtra(Intent.EXTRA_STREAM, contentUri)
+                    putExtra(Intent.EXTRA_SUBJECT, file.name)
+                    putExtra(Intent.EXTRA_TITLE, file.name)
+                    clipData = ClipData.newRawUri(file.name, contentUri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                val chooserTitle = args.title?.takeIf { it.isNotBlank() } ?: file.name
+                val chooser = Intent.createChooser(sendIntent, chooserTitle).apply {
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                activity.startActivity(chooser)
+                invoke.resolve()
+            } catch (err: Exception) {
+                invoke.reject("Failed to share file: ${err.message}")
+            }
+        }
+    }
+
+    @Command
+    fun saveFile(invoke: Invoke) {
+        val args = invoke.parseArgs(SaveFileArgs::class.java)
+        val srcPath = args.sourcePath?.trim().orEmpty()
+        if (srcPath.isEmpty() || !File(srcPath).exists()) {
+            invoke.reject("Source export file not found")
+            return
+        }
+        val filename = args.filename?.takeIf { it.isNotBlank() } ?: File(srcPath).name
+        val mime = cleanMimeType(args.mimeType)
+
+        pendingSaveSourcePath = srcPath
+        pendingSaveFilename = filename
+
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mime
+            putExtra(Intent.EXTRA_TITLE, filename)
+        }
+
+        activity.runOnUiThread {
+            try {
+                startActivityForResult(invoke, intent, "onDocumentCreated")
+            } catch (err: Exception) {
+                pendingSaveSourcePath = null
+                invoke.reject("Failed to open Android save dialog: ${err.message}")
+            }
+        }
+    }
+
+    @ActivityCallback
+    fun onDocumentCreated(invoke: Invoke, result: ActivityResult) {
+        val srcPath = pendingSaveSourcePath
+        val fallbackName = pendingSaveFilename
+        pendingSaveSourcePath = null
+
+        if (result.resultCode != Activity.RESULT_OK || result.data?.data == null) {
+            invoke.resolve()
+            return
+        }
+        val destUri = result.data!!.data!!
+        if (srcPath.isNullOrBlank()) {
+            invoke.reject("Missing source export file")
+            return
+        }
+        val srcFile = File(srcPath)
+        if (!srcFile.exists()) {
+            invoke.reject("Exported file no longer exists")
+            return
+        }
+
+        try {
+            val out = activity.applicationContext.contentResolver.openOutputStream(destUri, "wt")
+                ?: activity.applicationContext.contentResolver.openOutputStream(destUri)
+                ?: throw IllegalStateException("Cannot open destination file for writing")
+            out.use { output ->
+                srcFile.inputStream().use { input ->
+                    input.copyTo(output)
+                }
+                output.flush()
+            }
+            val displayName = resolveDisplayName(destUri, fallbackName)
+            val ret = JSObject().apply {
+                put("uri", destUri.toString())
+                put("displayName", displayName)
+            }
+            invoke.resolve(ret)
+        } catch (err: Exception) {
+            invoke.reject("Failed to write exported file: ${err.message}")
+        }
+    }
+
+    @Command
+    fun pickJsonFile(invoke: Invoke) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                arrayOf("application/json", "text/plain", "application/octet-stream"),
+            )
+        }
+
+        activity.runOnUiThread {
+            try {
+                startActivityForResult(invoke, intent, "onJsonFilePicked")
+            } catch (err: Exception) {
+                invoke.reject("Failed to open document picker: ${err.message}")
+            }
+        }
+    }
+
+    @ActivityCallback
+    fun onJsonFilePicked(invoke: Invoke, result: ActivityResult) {
+        if (result.resultCode != Activity.RESULT_OK || result.data?.data == null) {
+            invoke.resolve()
+            return
+        }
+        val uri = result.data!!.data!!
+        try {
+            val stream = activity.applicationContext.contentResolver.openInputStream(uri)
+                ?: throw IllegalStateException("Cannot open selected file")
+            val text = stream.use { it.bufferedReader(Charsets.UTF_8).readText() }
+            val displayName = resolveDisplayName(uri, "backup.json")
+            val ret = JSObject().apply {
+                put("displayName", displayName)
+                put("content", text)
+            }
+            invoke.resolve(ret)
+        } catch (err: Exception) {
+            invoke.reject("Failed to read backup file: ${err.message}")
+        }
     }
 
     override fun onPause(activity: AppCompatActivity) {

@@ -12,6 +12,9 @@ Default permissions for the Med Alarm native alarm clock plugin
 - `allow-stop-ringing-alarm`
 - `allow-snooze-ringing-alarm`
 - `allow-take-pending-alarm-actions`
+- `allow-share-exported-file`
+- `allow-save-exported-file`
+- `allow-pick-json-file`
 
 ## Permission Table
 
@@ -77,6 +80,32 @@ Denies the pick_alarm_sound command without any pre-configured scope.
 <tr>
 <td>
 
+`med-alarm:allow-pick-json-file`
+
+</td>
+<td>
+
+Enables the pick_json_file command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`med-alarm:deny-pick-json-file`
+
+</td>
+<td>
+
+Denies the pick_json_file command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
 `med-alarm:allow-preview-alarm-sound`
 
 </td>
@@ -96,6 +125,58 @@ Enables the preview_alarm_sound command without any pre-configured scope.
 <td>
 
 Denies the preview_alarm_sound command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`med-alarm:allow-save-exported-file`
+
+</td>
+<td>
+
+Enables the save_exported_file command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`med-alarm:deny-save-exported-file`
+
+</td>
+<td>
+
+Denies the save_exported_file command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`med-alarm:allow-share-exported-file`
+
+</td>
+<td>
+
+Enables the share_exported_file command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`med-alarm:deny-share-exported-file`
+
+</td>
+<td>
+
+Denies the share_exported_file command without any pre-configured scope.
 
 </td>
 </tr>

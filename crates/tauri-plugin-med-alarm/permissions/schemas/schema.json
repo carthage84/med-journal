@@ -319,6 +319,18 @@
           "markdownDescription": "Denies the pick_alarm_sound command without any pre-configured scope."
         },
         {
+          "description": "Enables the pick_json_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pick-json-file",
+          "markdownDescription": "Enables the pick_json_file command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the pick_json_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pick-json-file",
+          "markdownDescription": "Denies the pick_json_file command without any pre-configured scope."
+        },
+        {
           "description": "Enables the preview_alarm_sound command without any pre-configured scope.",
           "type": "string",
           "const": "allow-preview-alarm-sound",
@@ -329,6 +341,30 @@
           "type": "string",
           "const": "deny-preview-alarm-sound",
           "markdownDescription": "Denies the preview_alarm_sound command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the save_exported_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-save-exported-file",
+          "markdownDescription": "Enables the save_exported_file command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the save_exported_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-save-exported-file",
+          "markdownDescription": "Denies the save_exported_file command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the share_exported_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-share-exported-file",
+          "markdownDescription": "Enables the share_exported_file command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the share_exported_file command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-share-exported-file",
+          "markdownDescription": "Denies the share_exported_file command without any pre-configured scope."
         },
         {
           "description": "Enables the snooze_ringing_alarm command without any pre-configured scope.",
@@ -391,10 +427,10 @@
           "markdownDescription": "Denies the take_pending_alarm_actions command without any pre-configured scope."
         },
         {
-          "description": "Default permissions for the Med Alarm native alarm clock plugin\n#### This default permission set includes:\n\n- `allow-is-native-alarm-supported`\n- `allow-pick-alarm-sound`\n- `allow-preview-alarm-sound`\n- `allow-stop-preview-sound`\n- `allow-sync-native-alarms`\n- `allow-stop-ringing-alarm`\n- `allow-snooze-ringing-alarm`\n- `allow-take-pending-alarm-actions`",
+          "description": "Default permissions for the Med Alarm native alarm clock plugin\n#### This default permission set includes:\n\n- `allow-is-native-alarm-supported`\n- `allow-pick-alarm-sound`\n- `allow-preview-alarm-sound`\n- `allow-stop-preview-sound`\n- `allow-sync-native-alarms`\n- `allow-stop-ringing-alarm`\n- `allow-snooze-ringing-alarm`\n- `allow-take-pending-alarm-actions`\n- `allow-share-exported-file`\n- `allow-save-exported-file`\n- `allow-pick-json-file`",
           "type": "string",
           "const": "default",
-          "markdownDescription": "Default permissions for the Med Alarm native alarm clock plugin\n#### This default permission set includes:\n\n- `allow-is-native-alarm-supported`\n- `allow-pick-alarm-sound`\n- `allow-preview-alarm-sound`\n- `allow-stop-preview-sound`\n- `allow-sync-native-alarms`\n- `allow-stop-ringing-alarm`\n- `allow-snooze-ringing-alarm`\n- `allow-take-pending-alarm-actions`"
+          "markdownDescription": "Default permissions for the Med Alarm native alarm clock plugin\n#### This default permission set includes:\n\n- `allow-is-native-alarm-supported`\n- `allow-pick-alarm-sound`\n- `allow-preview-alarm-sound`\n- `allow-stop-preview-sound`\n- `allow-sync-native-alarms`\n- `allow-stop-ringing-alarm`\n- `allow-snooze-ringing-alarm`\n- `allow-take-pending-alarm-actions`\n- `allow-share-exported-file`\n- `allow-save-exported-file`\n- `allow-pick-json-file`"
         }
       ]
     }

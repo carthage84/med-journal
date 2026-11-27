@@ -71,3 +71,33 @@ pub struct PendingAlarmAction {
 pub struct PendingActionsResponse {
     pub actions: Vec<PendingAlarmAction>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShareFileArgs {
+    pub file_path: String,
+    pub mime_type: String,
+    pub title: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveFileArgs {
+    pub source_path: String,
+    pub filename: String,
+    pub mime_type: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavedDocumentInfo {
+    pub uri: String,
+    pub display_name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PickedTextFile {
+    pub display_name: String,
+    pub content: String,
+}

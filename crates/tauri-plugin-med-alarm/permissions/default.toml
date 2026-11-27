@@ -11,4 +11,7 @@ permissions = [
   "allow-stop-ringing-alarm",
   "allow-snooze-ringing-alarm",
   "allow-take-pending-alarm-actions",
+  "allow-share-exported-file",
+  "allow-save-exported-file",
+  "allow-pick-json-file",
 ]

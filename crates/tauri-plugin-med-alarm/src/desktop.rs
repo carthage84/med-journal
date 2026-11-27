@@ -1,5 +1,6 @@
 use crate::models::{
-    AlarmSoundInfo, NativeAlarmSpec, PendingAlarmAction, PickSoundArgs, PreviewSoundArgs,
+    AlarmSoundInfo, NativeAlarmSpec, PendingAlarmAction, PickSoundArgs, PickedTextFile,
+    PreviewSoundArgs, SaveFileArgs, SavedDocumentInfo, ShareFileArgs,
 };
 use tauri::{AppHandle, Runtime};
 
@@ -40,5 +41,17 @@ impl<R: Runtime> MedAlarm<R> {
 
     pub fn take_pending_alarm_actions(&self) -> crate::Result<Vec<PendingAlarmAction>> {
         Ok(Vec::new())
+    }
+
+    pub fn share_exported_file(&self, _args: ShareFileArgs) -> crate::Result<()> {
+        Ok(())
+    }
+
+    pub fn save_exported_file(&self, _args: SaveFileArgs) -> crate::Result<Option<SavedDocumentInfo>> {
+        Ok(None)
+    }
+
+    pub fn pick_json_file(&self) -> crate::Result<Option<PickedTextFile>> {
+        Ok(None)
     }
 }

@@ -1,6 +1,7 @@
 use crate::MedAlarmExt;
 use crate::models::{
-    AlarmSoundInfo, NativeAlarmSpec, PendingAlarmAction, PickSoundArgs, PreviewSoundArgs,
+    AlarmSoundInfo, NativeAlarmSpec, PendingAlarmAction, PickSoundArgs, PickedTextFile,
+    PreviewSoundArgs, SaveFileArgs, SavedDocumentInfo, ShareFileArgs,
 };
 use tauri::{AppHandle, Runtime};
 
@@ -82,6 +83,51 @@ pub async fn take_pending_alarm_actions<R: Runtime>(
     app: AppHandle<R>,
 ) -> crate::Result<Vec<PendingAlarmAction>> {
     tauri::async_runtime::spawn_blocking(move || app.med_alarm().take_pending_alarm_actions())
+        .await
+        .map_err(|e| crate::Error::Message(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn share_exported_file<R: Runtime>(
+    app: AppHandle<R>,
+    file_path: String,
+    mime_type: String,
+    title: Option<String>,
+) -> crate::Result<()> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.med_alarm().share_exported_file(ShareFileArgs {
+            file_path,
+            mime_type,
+            title,
+        })
+    })
+    .await
+    .map_err(|e| crate::Error::Message(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn save_exported_file<R: Runtime>(
+    app: AppHandle<R>,
+    source_path: String,
+    filename: String,
+    mime_type: String,
+) -> crate::Result<Option<SavedDocumentInfo>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.med_alarm().save_exported_file(SaveFileArgs {
+            source_path,
+            filename,
+            mime_type,
+        })
+    })
+    .await
+    .map_err(|e| crate::Error::Message(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn pick_json_file<R: Runtime>(
+    app: AppHandle<R>,
+) -> crate::Result<Option<PickedTextFile>> {
+    tauri::async_runtime::spawn_blocking(move || app.med_alarm().pick_json_file())
         .await
         .map_err(|e| crate::Error::Message(e.to_string()))?
 }

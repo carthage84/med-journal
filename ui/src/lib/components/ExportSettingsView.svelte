@@ -3,8 +3,11 @@
   import { api } from '../api';
   import {
     isNativeAlarmSupported,
+    pickNativeJsonFile,
     pickSystemAlarmSound,
     previewSystemAlarmSound,
+    saveExportedFile,
+    shareExportedFile,
     stopSystemPreviewSound,
   } from '../alarmPlugin';
   import {
@@ -86,9 +89,30 @@
   let includeMeds = $state(true);
   let busy = $state(false);
   let lastExport = $state<ExportFileResult | null>(null);
+  let lastSavedDisplayName = $state('');
   let exportError = $state('');
   let restoreSettingsOnImport = $state(false);
   let fileInputEl: HTMLInputElement | undefined = $state();
+
+  const ANDROID_EXPORT_ACTION_KEY = 'med-journal-android-export-action';
+  type AndroidExportAction = 'save' | 'share';
+  function loadAndroidExportAction(): AndroidExportAction {
+    try {
+      const v = localStorage.getItem(ANDROID_EXPORT_ACTION_KEY);
+      if (v === 'save' || v === 'share') return v;
+    } catch {
+      // ignore
+    }
+    return 'save';
+  }
+  let androidExportAction = $state<AndroidExportAction>(loadAndroidExportAction());
+  $effect(() => {
+    try {
+      localStorage.setItem(ANDROID_EXPORT_ACTION_KEY, androidExportAction);
+    } catch {
+      // ignore
+    }
+  });
 
   // Settings form state (synced via $effect below)
   let theme = $state<ThemePreference>('system');
@@ -233,14 +257,45 @@
     };
   }
 
+  async function handleSaveToDevice(res: ExportFileResult) {
+    exportError = '';
+    try {
+      const saved = await saveExportedFile(res.saved_path, res.filename, res.mime_type);
+      if (saved) {
+        lastSavedDisplayName = saved.displayName;
+        await onDataChanged(t('export.saved_device_notice', { filename: saved.displayName }));
+      }
+    } catch (err) {
+      exportError = String(err);
+    }
+  }
+
+  async function handleShareFile(res: ExportFileResult) {
+    exportError = '';
+    try {
+      await shareExportedFile(res.saved_path, res.mime_type, t('export.share_chooser_title'));
+    } catch (err) {
+      exportError = String(err);
+    }
+  }
+
   async function runExport(action: () => Promise<ExportFileResult | null>, labelKey: string) {
     exportError = '';
+    lastSavedDisplayName = '';
     busy = true;
     try {
       const res = await action();
       if (res) {
         lastExport = res;
-        await onDataChanged(t('export.notice', { label: t(labelKey), filename: res.filename }));
+        if (nativeAlarmSupported) {
+          if (androidExportAction === 'save') {
+            await handleSaveToDevice(res);
+          } else {
+            await handleShareFile(res);
+          }
+        } else {
+          await onDataChanged(t('export.notice', { label: t(labelKey), filename: res.filename }));
+        }
       }
     } catch (err) {
       exportError = String(err);
@@ -253,6 +308,22 @@
     exportError = '';
     busy = true;
     try {
+      if (nativeAlarmSupported) {
+        const picked = await pickNativeJsonFile();
+        if (picked) {
+          const summary = await api.importJsonText(picked.content, restoreSettingsOnImport);
+          await onDataChanged(
+            t('import.notice', {
+              bp: summary.blood_pressure_imported,
+              sz: summary.seizures_imported,
+              dl: summary.daily_logs_imported,
+              meds: summary.medications_imported,
+            }),
+          );
+        }
+        return;
+      }
+
       const summary = await api.importJsonFromDialog(restoreSettingsOnImport);
       if (summary) {
         await onDataChanged(
@@ -419,6 +490,32 @@
         </label>
       </fieldset>
 
+      {#if nativeAlarmSupported}
+        <fieldset>
+          <legend>{t('export.android_action_legend')}</legend>
+          <div class="radio-group">
+            <label class="radio-pill">
+              <input
+                type="radio"
+                name="android_export_action"
+                value="save"
+                bind:group={androidExportAction}
+              />
+              <span>{t('export.android_action_save')}</span>
+            </label>
+            <label class="radio-pill">
+              <input
+                type="radio"
+                name="android_export_action"
+                value="share"
+                bind:group={androidExportAction}
+              />
+              <span>{t('export.android_action_share')}</span>
+            </label>
+          </div>
+        </fieldset>
+      {/if}
+
       <div class="stack-sm">
         <button
           type="button"
@@ -507,9 +604,35 @@
       </div>
 
       {#if lastExport}
-        <div class="export-result" role="status">
-          <strong>{t('export.saved_file', { filename: lastExport.filename })}</strong> ({formatBytes(lastExport.size_bytes)})
-          <div class="muted path-code">{lastExport.saved_path}</div>
+        <div class="export-result stack-sm" role="status">
+          <div>
+            <strong>
+              {t('export.saved_file', {
+                filename: lastSavedDisplayName || lastExport.filename,
+              })}
+            </strong>
+            ({formatBytes(lastExport.size_bytes)})
+          </div>
+          {#if nativeAlarmSupported}
+            <div class="row">
+              <button
+                type="button"
+                class="btn btn-primary"
+                onclick={() => lastExport && void handleSaveToDevice(lastExport)}
+              >
+                {t('export.btn_save_device')}
+              </button>
+              <button
+                type="button"
+                class="btn"
+                onclick={() => lastExport && void handleShareFile(lastExport)}
+              >
+                {t('export.btn_share_file')}
+              </button>
+            </div>
+          {:else}
+            <div class="muted path-code">{lastExport.saved_path}</div>
+          {/if}
         </div>
       {/if}
 

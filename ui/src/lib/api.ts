@@ -177,6 +177,11 @@ async function trySaveDialog(
   filterName: string,
   extensions: string[],
 ): Promise<string | null | 'cancelled'> {
+  // On Android/iOS, always write to the app exports cache directory first;
+  // native Android SAF Save-As and Share Sheet then copy/share via ContentResolver / FileProvider.
+  if (typeof navigator !== 'undefined' && /android|iphone|ipad|ipod/i.test(navigator.userAgent)) {
+    return null;
+  }
   try {
     const chosen = await saveDialog({
       defaultPath,
@@ -185,7 +190,6 @@ async function trySaveDialog(
     if (chosen === null) return 'cancelled';
     return chosen;
   } catch {
-    // On Android, native save dialog may not be available — fall back to app exports directory.
     return null;
   }
 }

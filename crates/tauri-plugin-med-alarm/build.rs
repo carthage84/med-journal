@@ -7,6 +7,9 @@ const COMMANDS: &[&str] = &[
     "stop_ringing_alarm",
     "snooze_ringing_alarm",
     "take_pending_alarm_actions",
+    "share_exported_file",
+    "save_exported_file",
+    "pick_json_file",
 ];
 
 fn main() {
