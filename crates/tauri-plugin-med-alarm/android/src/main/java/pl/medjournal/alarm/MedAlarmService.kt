@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
@@ -31,10 +32,23 @@ class MedAlarmService : Service() {
         var currentAlarm: StoredAlarm? = null
     }
 
+    private var ringtone: Ringtone? = null
     private var player: MediaPlayer? = null
     private var vibrator: Vibrator? = null
     private val handler = Handler(Looper.getMainLooper())
     private val autoStopRunnable = Runnable { stopSelf() }
+    private val keepLoopingRunnable = object : Runnable {
+        override fun run() {
+            val rt = ringtone ?: return
+            try {
+                if (!rt.isPlaying) {
+                    rt.play()
+                }
+            } catch (_: Exception) {
+            }
+            handler.postDelayed(this, 2000L)
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -61,6 +75,7 @@ class MedAlarmService : Service() {
             labelDismiss = intent.getStringExtra(AlarmScheduler.EXTRA_LABEL_DISMISS) ?: "Dismiss",
         )
         currentAlarm = alarm
+        MedAlarmPlugin.stopActivePreview?.invoke()
 
         ensureNotificationChannel()
         startForeground(NOTIFICATION_ID, buildAlarmNotification(alarm))
@@ -202,6 +217,25 @@ class MedAlarmService : Service() {
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
 
+        // 1. Prefer Ringtone API (reliable for user-selected system/soundpicker URIs on USAGE_ALARM)
+        for (uri in fallbackUris) {
+            try {
+                val rt = RingtoneManager.getRingtone(applicationContext, uri)
+                if (rt != null) {
+                    rt.audioAttributes = attrs
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        rt.isLooping = true
+                    }
+                    rt.play()
+                    ringtone = rt
+                    handler.postDelayed(keepLoopingRunnable, 2000L)
+                    return
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        // 2. Fallback to MediaPlayer
         for (uri in fallbackUris) {
             var mp: MediaPlayer? = null
             try {
@@ -238,6 +272,14 @@ class MedAlarmService : Service() {
     }
 
     private fun stopAlarmAudio() {
+        handler.removeCallbacks(keepLoopingRunnable)
+        ringtone?.let {
+            try {
+                if (it.isPlaying) it.stop()
+            } catch (_: Exception) {
+            }
+        }
+        ringtone = null
         player?.let { releaseMediaPlayer(it) }
         player = null
     }

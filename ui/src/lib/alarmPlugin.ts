@@ -32,10 +32,15 @@ export async function pickSystemAlarmSound(
   });
 }
 
-export async function previewSystemAlarmSound(soundUri: string): Promise<void> {
+export async function previewSystemAlarmSound(
+  soundUri: string,
+  options?: { looping?: boolean; vibrate?: boolean },
+): Promise<void> {
   if (!isTauriRuntime()) return;
   await invoke('plugin:med-alarm|preview_alarm_sound', {
     soundUri: soundUri || null,
+    looping: options?.looping ?? false,
+    vibrate: options?.vibrate ?? false,
   });
 }
 

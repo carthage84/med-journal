@@ -29,10 +29,15 @@ pub async fn pick_alarm_sound<R: Runtime>(
 pub async fn preview_alarm_sound<R: Runtime>(
     app: AppHandle<R>,
     sound_uri: Option<String>,
+    looping: Option<bool>,
+    vibrate: Option<bool>,
 ) -> crate::Result<()> {
     tauri::async_runtime::spawn_blocking(move || {
-        app.med_alarm()
-            .preview_alarm_sound(PreviewSoundArgs { sound_uri })
+        app.med_alarm().preview_alarm_sound(PreviewSoundArgs {
+            sound_uri,
+            looping: looping.unwrap_or(false),
+            vibrate: vibrate.unwrap_or(false),
+        })
     })
     .await
     .map_err(|e| crate::Error::Message(e.to_string()))?

@@ -2,8 +2,11 @@
   import { onMount } from 'svelte';
   import { api, isTauriRuntime } from './lib/api';
   import {
+    isNativeAlarmSupported,
+    previewSystemAlarmSound,
     snoozeRingingNativeAlarm,
     stopRingingNativeAlarm,
+    stopSystemPreviewSound,
     syncNativeAlarmClock,
     takePendingNativeAlarmActions,
   } from './lib/alarmPlugin';
@@ -106,6 +109,7 @@
   // In-app snooze timestamps keyed by `${medication_id}|${scheduled_date}|${scheduled_time}`
   let snoozedUntil = $state<Record<string, number>>({});
   let acknowledgedAlarmSlots = $state<Record<string, boolean>>({});
+  let nativeAlarmSupported = $state<boolean | null>(null);
 
   function slotKey(item: ScheduledDoseItem): string {
     return `${item.medication_id}|${item.scheduled_date}|${item.scheduled_time}`;
@@ -132,9 +136,21 @@
 
   $effect(() => {
     if (activeAlarmDose && settings.alarm_mode) {
-      startLoopingAlarmTone(settings.alarm_sound_uri);
+      if (nativeAlarmSupported === null) return;
+      if (nativeAlarmSupported) {
+        stopAlarmTone();
+        void previewSystemAlarmSound(settings.alarm_sound_uri, {
+          looping: true,
+          vibrate: settings.alarm_vibrate,
+        });
+      } else {
+        startLoopingAlarmTone(settings.alarm_sound_uri);
+      }
     } else {
       stopAlarmTone();
+      if (nativeAlarmSupported) {
+        void stopSystemPreviewSound();
+      }
     }
   });
 
@@ -240,6 +256,7 @@
 
   async function handleTakeNow(dose: ScheduledDoseItem) {
     stopAlarmTone();
+    await stopSystemPreviewSound();
     await stopRingingNativeAlarm();
     const key = slotKey(dose);
     acknowledgedAlarmSlots = { ...acknowledgedAlarmSlots, [key]: true };
@@ -264,6 +281,7 @@
 
   function handleSnoozeAlarm(dose: ScheduledDoseItem) {
     stopAlarmTone();
+    void stopSystemPreviewSound();
     const mins = Math.max(1, settings.alarm_snooze_minutes || 10);
     void snoozeRingingNativeAlarm(mins);
     const key = slotKey(dose);
@@ -273,6 +291,7 @@
 
   async function handleSkipDose(dose: ScheduledDoseItem) {
     stopAlarmTone();
+    await stopSystemPreviewSound();
     await stopRingingNativeAlarm();
     const key = slotKey(dose);
     acknowledgedAlarmSlots = { ...acknowledgedAlarmSlots, [key]: true };
@@ -316,6 +335,10 @@
   }
 
   onMount(() => {
+    void isNativeAlarmSupported().then((ok) => {
+      nativeAlarmSupported = ok;
+    });
+
     const unsubSystem = subscribeSystemColorScheme((isDark) => {
       systemIsDark = isDark;
     });
@@ -362,6 +385,7 @@
     void refreshAll();
     return () => {
       stopAlarmTone();
+      void stopSystemPreviewSound();
       window.removeEventListener('focus', handleFocus);
       unsubSystem();
       unsubStorage();

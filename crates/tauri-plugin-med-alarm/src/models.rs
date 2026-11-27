@@ -19,6 +19,10 @@ pub struct PickSoundArgs {
 #[serde(rename_all = "camelCase")]
 pub struct PreviewSoundArgs {
     pub sound_uri: Option<String>,
+    #[serde(default)]
+    pub looping: bool,
+    #[serde(default)]
+    pub vibrate: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
