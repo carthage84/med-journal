@@ -882,6 +882,8 @@
     border-radius: var(--radius-sm);
     padding: 0.65rem 0.75rem;
     font-size: 0.86rem;
+    overflow-wrap: anywhere;
+    min-inline-size: 0;
   }
 
   .path-code {

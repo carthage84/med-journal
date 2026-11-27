@@ -284,6 +284,8 @@ fieldset {
   border-radius: var(--radius-sm);
   padding: 0.75rem;
   margin: 0;
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 
 legend {
@@ -320,12 +322,16 @@ dialog::backdrop {
 /* Shared layout utilities */
 .stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.85rem;
+  min-inline-size: 0;
 }
 
 .stack-sm {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.45rem;
+  min-inline-size: 0;
 }
 
 .card {
@@ -334,6 +340,8 @@ dialog::backdrop {
   border-radius: var(--radius);
   padding: 0.95rem;
   container-type: inline-size;
+  min-inline-size: 0;
+  max-inline-size: 100%;
 }
 
 .card-editing {
@@ -418,6 +426,7 @@ dialog::backdrop {
   align-items: center;
   gap: 0.55rem;
   flex-wrap: wrap;
+  min-inline-size: 0;
 }
 
 .row-between {
@@ -426,6 +435,7 @@ dialog::backdrop {
   justify-content: space-between;
   gap: 0.5rem;
   flex-wrap: wrap;
+  min-inline-size: 0;
 }
 
 /* Buttons */
@@ -528,6 +538,7 @@ dialog::backdrop {
   background: var(--surface-alt);
   font-size: 0.88rem;
   cursor: pointer;
+  max-inline-size: 100%;
 }
 
 .radio-pill:has(input:checked) {

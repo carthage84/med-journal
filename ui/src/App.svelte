@@ -490,6 +490,8 @@
 
 <style>
   .app-shell {
+    width: 100%;
+    max-inline-size: 100%;
     min-block-size: 100dvh;
     display: flex;
     flex-direction: column;
@@ -537,8 +539,10 @@
     margin-inline: auto;
     padding: 0.85rem 0.85rem calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + 1.25rem);
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.85rem;
     align-content: start;
+    min-inline-size: 0;
   }
 
   .status-banner {
@@ -549,5 +553,7 @@
     border-radius: var(--radius-sm);
     font-size: 0.9rem;
     font-weight: 600;
+    overflow-wrap: anywhere;
+    min-inline-size: 0;
   }
 </style>

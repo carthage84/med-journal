@@ -66,6 +66,8 @@
     left: 0;
     right: 0;
     bottom: 0;
+    width: 100%;
+    max-inline-size: 100%;
     z-index: 20;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
