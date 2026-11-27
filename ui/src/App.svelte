@@ -110,6 +110,7 @@
   let snoozedUntil = $state<Record<string, number>>({});
   let acknowledgedAlarmSlots = $state<Record<string, boolean>>({});
   let nativeAlarmSupported = $state<boolean | null>(null);
+  let settingsVersion = 0;
 
   function slotKey(item: ScheduledDoseItem): string {
     return `${item.medication_id}|${item.scheduled_date}|${item.scheduled_time}`;
@@ -210,6 +211,7 @@
 
       nowHHMM = nowTimeHHMM();
       nowEpochMs = Date.now();
+      const verAtStart = settingsVersion;
       const [s, sum, bp, sz, dl, meds, sched, intakes] = await Promise.all([
         api.getSettings(),
         api.getDashboardSummary(),
@@ -220,10 +222,13 @@
         api.getDailyDoseSchedule(todayIso()),
         api.listMedicationIntakes(),
       ]);
-      settings = s;
-      applyThemePreference(s.theme);
-      const resolvedLocale = setLanguagePreference(s.language);
-      await api.setActiveLocale(resolvedLocale);
+      const activeSettings = verAtStart === settingsVersion ? s : settings;
+      if (verAtStart === settingsVersion) {
+        settings = s;
+        applyThemePreference(s.theme);
+        const resolvedLocale = setLanguagePreference(s.language);
+        await api.setActiveLocale(resolvedLocale);
+      }
       summary = sum;
       bpEntries = bp;
       seizureEntries = sz;
@@ -233,7 +238,7 @@
       medicationIntakes = intakes;
       loadError = '';
 
-      await syncAllReminderBackends(meds, s);
+      await syncAllReminderBackends(meds, activeSettings);
       const due = sched.filter(
         (item) => !item.intake && minutesSinceScheduled(item.scheduled_time, nowHHMM) >= 0,
       );
@@ -320,6 +325,7 @@
   }
 
   async function handleSettingsSaved(next: AppSettings) {
+    settingsVersion += 1;
     const resolvedLocale = setLanguagePreference(next.language);
     const saved = await api.saveSettings(next, resolvedLocale);
     settings = saved;

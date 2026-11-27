@@ -151,6 +151,23 @@
         alarmSoundUri = picked.uri;
         alarmSoundName = picked.title;
         settingsDirty = true;
+        // Persist immediately so the chosen ringtone is synced to AlarmManager
+        // and survives any dev-mode WebView reload after returning from the picker.
+        await onSettingsSaved({
+          theme,
+          language,
+          default_arm: defaultArm,
+          default_posture: defaultPosture,
+          show_cycle_tracking: showCycleTracking,
+          patient_label: patientLabel,
+          diagnosis_note: diagnosisNote,
+          alarm_mode: alarmMode,
+          alarm_sound_uri: alarmSoundUri,
+          alarm_sound_name: alarmSoundName,
+          alarm_snooze_minutes: alarmSnoozeMinutes,
+          alarm_vibrate: alarmVibrate,
+        });
+        settingsDirty = false;
       }
     } catch (err) {
       alarmError = String(err);
