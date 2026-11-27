@@ -652,7 +652,7 @@
         bind:this={fileInputEl}
         type="file"
         accept=".json,application/json"
-        class="visually-hidden"
+        hidden
         onchange={handleFileInput}
       />
       <button type="button" class="btn btn-block" disabled={busy} onclick={handleImportDialog}>
