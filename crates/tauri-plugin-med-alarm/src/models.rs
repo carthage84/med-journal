@@ -25,6 +25,14 @@ pub struct PreviewSoundArgs {
     pub vibrate: bool,
 }
 
+fn default_frequency() -> String {
+    "daily".to_string()
+}
+
+fn default_interval_days() -> u16 {
+    2
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NativeAlarmSpec {
@@ -35,6 +43,14 @@ pub struct NativeAlarmSpec {
     pub scheduled_time: String,
     pub hour: u8,
     pub minute: u8,
+    #[serde(default = "default_frequency")]
+    pub frequency: String,
+    #[serde(default)]
+    pub weekdays: Vec<u8>,
+    #[serde(default = "default_interval_days")]
+    pub interval_days: u16,
+    #[serde(default)]
+    pub start_date: String,
     pub sound_uri: String,
     pub vibrate: bool,
     pub snooze_minutes: u16,

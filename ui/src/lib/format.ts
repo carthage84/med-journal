@@ -4,6 +4,7 @@ import type {
   ConsciousnessState,
   CyclePhase,
   DayPeriod,
+  Medication,
   MedicationCategory,
   Reporter,
   SleepQuality,
@@ -130,6 +131,29 @@ export function cyclePhaseLabel(p: CyclePhase | null): string {
 
 export function medCategoryLabel(c: MedicationCategory): string {
   return t(`meds.category.${c}`);
+}
+
+export function medicationFrequencyLabel(
+  med: Pick<
+    Medication,
+    'reminder_frequency' | 'reminder_weekdays' | 'reminder_interval_days'
+  >,
+): string {
+  switch (med.reminder_frequency) {
+    case 'weekdays': {
+      const days = [...(med.reminder_weekdays ?? [])]
+        .filter((d) => d >= 1 && d <= 7)
+        .sort((a, b) => a - b)
+        .map((d) => t(`reminder.weekday.${d}`));
+      return days.length > 0 ? days.join(', ') : t('reminder.freq.daily');
+    }
+    case 'every_n_days': {
+      const days = Math.max(2, med.reminder_interval_days || 2);
+      return t('reminder.freq.every_n_days_short', { days });
+    }
+    default:
+      return t('reminder.freq.daily');
+  }
 }
 
 export function formatBytes(bytes: number): string {

@@ -141,8 +141,64 @@ export async function initNotificationListeners(
   }
 }
 
+function utcEpochDay(year: number, monthZeroBased: number, day: number): number {
+  return Math.floor(Date.UTC(year, monthZeroBased, day) / 86_400_000);
+}
+
+function parseIsoDateParts(iso: string | null | undefined): [number, number, number] | null {
+  if (!iso) return null;
+  const parts = iso.trim().split('-');
+  if (parts.length !== 3) return null;
+  const y = Number.parseInt(parts[0], 10);
+  const m = Number.parseInt(parts[1], 10);
+  const d = Number.parseInt(parts[2], 10);
+  if (Number.isNaN(y) || Number.isNaN(m) || Number.isNaN(d)) return null;
+  if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+  return [y, m, d];
+}
+
+function upcomingEveryNDaysDates(
+  hour: number,
+  minute: number,
+  intervalDays: number,
+  anchorIso: string | null,
+  count: number,
+): Date[] {
+  const interval = Math.max(2, Math.floor(intervalDays || 2));
+  const now = new Date();
+  const candidate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute, 0, 0);
+  if (candidate.getTime() <= now.getTime() + 1500) {
+    candidate.setDate(candidate.getDate() + 1);
+  }
+
+  const anchorParts = parseIsoDateParts(anchorIso);
+  if (anchorParts) {
+    const [ay, am, ad] = anchorParts;
+    const anchorDay = utcEpochDay(ay, am - 1, ad);
+    const candDay = utcEpochDay(candidate.getFullYear(), candidate.getMonth(), candidate.getDate());
+    if (anchorDay > candDay) {
+      candidate.setFullYear(ay, am - 1, ad);
+      candidate.setHours(hour, minute, 0, 0);
+    } else {
+      const rem = (candDay - anchorDay) % interval;
+      if (rem !== 0) {
+        candidate.setDate(candidate.getDate() + (interval - rem));
+      }
+    }
+  }
+
+  const results: Date[] = [];
+  for (let i = 0; i < count; i++) {
+    const dt = new Date(candidate.getTime());
+    dt.setDate(candidate.getDate() + i * interval);
+    dt.setHours(hour, minute, 0, 0);
+    results.push(dt);
+  }
+  return results;
+}
+
 /**
- * Sync recurring daily local notifications on mobile (Android/iOS).
+ * Sync recurring local notifications on mobile (Android/iOS) respecting each medication's frequency.
  * Desktop ignores Schedule and delivers immediately, so mobile-only scheduling avoids spam.
  */
 export async function syncMobileReminderSchedules(medications: Medication[]): Promise<void> {
@@ -155,25 +211,59 @@ export async function syncMobileReminderSchedules(medications: Medication[]): Pr
 
     for (const med of medications) {
       if (!med.active || !med.reminder_enabled) continue;
+      const freq = med.reminder_frequency ?? 'daily';
       for (const time of med.reminder_times) {
         const [hStr, mStr] = time.split(':');
         const hour = Number.parseInt(hStr, 10);
         const minute = Number.parseInt(mStr, 10);
         if (Number.isNaN(hour) || Number.isNaN(minute)) continue;
 
-        sendNotification({
-          id: deterministicId(`${med.id}|${time}`),
+        const common = {
           channelId: CHANNEL_ID,
           actionTypeId: ACTION_TYPE_ID,
           title: t('reminder.notif_title', { name: med.name }),
           body: t('reminder.notif_body', { dosage: med.dosage, time }),
-          schedule: Schedule.interval({ hour, minute }, true),
           autoCancel: true,
           extra: {
             medicationId: med.id,
             scheduledTime: time,
           },
-        });
+        };
+
+        if (freq === 'weekdays' && med.reminder_weekdays.length > 0) {
+          for (const isoDay of med.reminder_weekdays) {
+            if (isoDay < 1 || isoDay > 7) continue;
+            // ISO 1=Mon..7=Sun -> Tauri ScheduleInterval.weekday 1=Sun..7=Sat
+            const tauriWeekday = (isoDay % 7) + 1;
+            sendNotification({
+              ...common,
+              id: deterministicId(`${med.id}|${time}|w${isoDay}`),
+              schedule: Schedule.interval({ weekday: tauriWeekday, hour, minute }, true),
+            });
+          }
+        } else if (freq === 'every_n_days') {
+          const anchor = med.reminder_start_date ?? med.started_at;
+          const upcoming = upcomingEveryNDaysDates(
+            hour,
+            minute,
+            med.reminder_interval_days,
+            anchor,
+            8,
+          );
+          upcoming.forEach((dt, idx) => {
+            sendNotification({
+              ...common,
+              id: deterministicId(`${med.id}|${time}|n${idx}`),
+              schedule: Schedule.at(dt, false, true),
+            });
+          });
+        } else {
+          sendNotification({
+            ...common,
+            id: deterministicId(`${med.id}|${time}`),
+            schedule: Schedule.interval({ hour, minute }, true),
+          });
+        }
       }
     }
   } catch {

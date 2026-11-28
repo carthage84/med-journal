@@ -5,6 +5,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import java.util.Calendar
+import java.util.GregorianCalendar
+import java.util.TimeZone
 
 object AlarmScheduler {
     const val ACTION_FIRE_ALARM = "pl.medjournal.alarm.ACTION_FIRE_ALARM"
@@ -44,6 +46,51 @@ object AlarmScheduler {
             putExtra(EXTRA_IS_SNOOZE, isSnooze)
         }
 
+    private fun utcEpochDay(year: Int, monthZeroBased: Int, dayOfMonth: Int): Long {
+        val cal = GregorianCalendar(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(year, monthZeroBased, dayOfMonth, 0, 0, 0)
+        }
+        return cal.timeInMillis / 86_400_000L
+    }
+
+    private fun parseIsoDate(dateStr: String): Triple<Int, Int, Int>? {
+        val parts = dateStr.trim().split("-")
+        if (parts.size != 3) return null
+        val year = parts[0].toIntOrNull() ?: return null
+        val month = parts[1].toIntOrNull() ?: return null
+        val day = parts[2].toIntOrNull() ?: return null
+        if (month !in 1..12 || day !in 1..31) return null
+        return Triple(year, month, day)
+    }
+
+    private fun matchesRecurrenceDate(cal: Calendar, alarm: StoredAlarm): Boolean {
+        return when (alarm.frequency) {
+            "weekdays" -> {
+                if (alarm.weekdays.isEmpty()) {
+                    true
+                } else {
+                    // Calendar.DAY_OF_WEEK: Sun=1, Mon=2..Sat=7 -> ISO Mon=1..Sun=7
+                    val isoDay = ((cal.get(Calendar.DAY_OF_WEEK) + 5) % 7) + 1
+                    alarm.weekdays.contains(isoDay)
+                }
+            }
+            "every_n_days" -> {
+                val interval = alarm.intervalDays.coerceAtLeast(2).toLong()
+                val anchor = parseIsoDate(alarm.startDate) ?: return true
+                val anchorDay = utcEpochDay(anchor.first, anchor.second - 1, anchor.third)
+                val targetDay = utcEpochDay(
+                    cal.get(Calendar.YEAR),
+                    cal.get(Calendar.MONTH),
+                    cal.get(Calendar.DAY_OF_MONTH),
+                )
+                val diff = targetDay - anchorDay
+                diff >= 0L && (diff % interval == 0L)
+            }
+            else -> true
+        }
+    }
+
     fun scheduleNextOccurrence(context: Context, alarm: StoredAlarm) {
         val now = Calendar.getInstance()
         val next = Calendar.getInstance().apply {
@@ -55,7 +102,39 @@ object AlarmScheduler {
                 add(Calendar.DAY_OF_YEAR, 1)
             }
         }
-        scheduleExactAt(context, alarm, next.timeInMillis, isSnooze = false)
+
+        // If every_n_days starts in the future, jump straight to the anchor date.
+        if (alarm.frequency == "every_n_days") {
+            parseIsoDate(alarm.startDate)?.let { (y, m, d) ->
+                val anchorDay = utcEpochDay(y, m - 1, d)
+                val candidateDay = utcEpochDay(
+                    next.get(Calendar.YEAR),
+                    next.get(Calendar.MONTH),
+                    next.get(Calendar.DAY_OF_MONTH),
+                )
+                if (anchorDay > candidateDay) {
+                    next.set(Calendar.YEAR, y)
+                    next.set(Calendar.MONTH, m - 1)
+                    next.set(Calendar.DAY_OF_MONTH, d)
+                    next.set(Calendar.HOUR_OF_DAY, alarm.hour)
+                    next.set(Calendar.MINUTE, alarm.minute)
+                    next.set(Calendar.SECOND, 0)
+                    next.set(Calendar.MILLISECOND, 0)
+                }
+            }
+        }
+
+        var matched = false
+        for (offset in 0..366) {
+            if (matchesRecurrenceDate(next, alarm)) {
+                matched = true
+                break
+            }
+            next.add(Calendar.DAY_OF_YEAR, 1)
+        }
+        if (matched) {
+            scheduleExactAt(context, alarm, next.timeInMillis, isSnooze = false)
+        }
     }
 
     fun scheduleSnooze(context: Context, alarm: StoredAlarm, minutes: Int) {

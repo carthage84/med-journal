@@ -15,6 +15,10 @@ data class StoredAlarm(
     val scheduledTime: String,
     val hour: Int,
     val minute: Int,
+    val frequency: String = "daily",
+    val weekdays: List<Int> = emptyList(),
+    val intervalDays: Int = 2,
+    val startDate: String = "",
     val soundUri: String,
     val vibrate: Boolean,
     val snoozeMinutes: Int,
@@ -31,6 +35,10 @@ data class StoredAlarm(
         put("scheduledTime", scheduledTime)
         put("hour", hour)
         put("minute", minute)
+        put("frequency", frequency)
+        put("weekdays", JSONArray().apply { weekdays.forEach { put(it) } })
+        put("intervalDays", intervalDays)
+        put("startDate", startDate)
         put("soundUri", soundUri)
         put("vibrate", vibrate)
         put("snoozeMinutes", snoozeMinutes)
@@ -41,22 +49,35 @@ data class StoredAlarm(
     }
 
     companion object {
-        fun fromJson(obj: JSONObject): StoredAlarm = StoredAlarm(
-            id = obj.optInt("id", 1),
-            medicationId = obj.optString("medicationId", ""),
-            medicationName = obj.optString("medicationName", ""),
-            dosage = obj.optString("dosage", ""),
-            scheduledTime = obj.optString("scheduledTime", "08:00"),
-            hour = obj.optInt("hour", 8),
-            minute = obj.optInt("minute", 0),
-            soundUri = obj.optString("soundUri", ""),
-            vibrate = obj.optBoolean("vibrate", true),
-            snoozeMinutes = obj.optInt("snoozeMinutes", 10).coerceIn(1, 60),
-            labelTitle = obj.optString("labelTitle", "Medication alarm"),
-            labelTake = obj.optString("labelTake", "Taken now"),
-            labelSnooze = obj.optString("labelSnooze", "Snooze"),
-            labelDismiss = obj.optString("labelDismiss", "Dismiss"),
-        )
+        fun fromJson(obj: JSONObject): StoredAlarm {
+            val parsedWeekdays = mutableListOf<Int>()
+            obj.optJSONArray("weekdays")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val day = arr.optInt(i, -1)
+                    if (day in 1..7) parsedWeekdays.add(day)
+                }
+            }
+            return StoredAlarm(
+                id = obj.optInt("id", 1),
+                medicationId = obj.optString("medicationId", ""),
+                medicationName = obj.optString("medicationName", ""),
+                dosage = obj.optString("dosage", ""),
+                scheduledTime = obj.optString("scheduledTime", "08:00"),
+                hour = obj.optInt("hour", 8),
+                minute = obj.optInt("minute", 0),
+                frequency = obj.optString("frequency", "daily"),
+                weekdays = parsedWeekdays.distinct().sorted(),
+                intervalDays = obj.optInt("intervalDays", 2).coerceIn(2, 365),
+                startDate = obj.optString("startDate", ""),
+                soundUri = obj.optString("soundUri", ""),
+                vibrate = obj.optBoolean("vibrate", true),
+                snoozeMinutes = obj.optInt("snoozeMinutes", 10).coerceIn(1, 60),
+                labelTitle = obj.optString("labelTitle", "Medication alarm"),
+                labelTake = obj.optString("labelTake", "Taken now"),
+                labelSnooze = obj.optString("labelSnooze", "Snooze"),
+                labelDismiss = obj.optString("labelDismiss", "Dismiss"),
+            )
+        }
     }
 }
 

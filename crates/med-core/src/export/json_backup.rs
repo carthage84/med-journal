@@ -138,6 +138,10 @@ impl Database {
                 notes: med.notes.clone(),
                 reminder_enabled: med.reminder_enabled,
                 reminder_times: med.reminder_times.clone(),
+                reminder_frequency: med.reminder_frequency,
+                reminder_weekdays: med.reminder_weekdays.clone(),
+                reminder_interval_days: med.reminder_interval_days,
+                reminder_start_date: med.reminder_start_date.clone(),
             }
             .validate()?;
         }

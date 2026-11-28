@@ -150,6 +150,10 @@ mod tests {
                 notes: String::new(),
                 reminder_enabled: true,
                 reminder_times: vec!["20:00".into(), "08:00".into()],
+                reminder_frequency: ReminderFrequency::Daily,
+                reminder_weekdays: vec![],
+                reminder_interval_days: 2,
+                reminder_start_date: None,
             })
             .unwrap();
         assert_eq!(med.category, MedicationCategory::Epilepsy);
@@ -224,6 +228,10 @@ mod tests {
                 notes: "Well tolerated".into(),
                 reminder_enabled: true,
                 reminder_times: vec!["08:00".into(), "20:00".into()],
+                reminder_frequency: ReminderFrequency::Daily,
+                reminder_weekdays: vec![],
+                reminder_interval_days: 2,
+                reminder_start_date: None,
             })
             .unwrap();
         db.record_medication_intake(&NewMedicationIntake {
@@ -371,5 +379,75 @@ mod tests {
         let pdf_en = db.export_pdf(&opts_en).unwrap();
         assert!(pdf_pl.starts_with(b"%PDF-") && pdf_pl.len() > 2_500);
         assert!(pdf_en.starts_with(b"%PDF-") && pdf_en.len() > 2_500);
+    }
+
+    #[test]
+    fn medication_recurrence_weekdays_and_every_n_days() {
+        let db = Database::open_in_memory().unwrap();
+
+        // 2x per week: Monday (1) and Thursday (4)
+        let weekly = db
+            .create_medication(&NewMedication {
+                name: "Vitamin D3".into(),
+                dosage: "4000 IU".into(),
+                schedule: "Mon & Thu".into(),
+                category: MedicationCategory::Other,
+                active: true,
+                started_at: None,
+                changed_at: None,
+                notes: String::new(),
+                reminder_enabled: true,
+                reminder_times: vec!["09:00".into()],
+                reminder_frequency: ReminderFrequency::Weekdays,
+                reminder_weekdays: vec![4, 1, 4],
+                reminder_interval_days: 2,
+                reminder_start_date: None,
+            })
+            .unwrap();
+        assert_eq!(weekly.reminder_weekdays, vec![1, 4]);
+        assert_eq!(weekly.frequency_label(Locale::Pl), "Pn, Cz");
+        assert_eq!(weekly.frequency_label(Locale::En), "Mon, Thu");
+
+        // Every 2 days anchored on 2026-11-26 (Thursday)
+        let every_two = db
+            .create_medication(&NewMedication {
+                name: "Iron".into(),
+                dosage: "100 mg".into(),
+                schedule: "Every other day".into(),
+                category: MedicationCategory::Other,
+                active: true,
+                started_at: None,
+                changed_at: None,
+                notes: String::new(),
+                reminder_enabled: true,
+                reminder_times: vec!["08:00".into()],
+                reminder_frequency: ReminderFrequency::EveryNDays,
+                reminder_weekdays: vec![],
+                reminder_interval_days: 2,
+                reminder_start_date: Some("2026-11-26".into()),
+            })
+            .unwrap();
+        assert_eq!(every_two.frequency_label(Locale::Pl), "Co 2 dni");
+
+        // 2026-11-26 is Thursday: both Mon/Thu and Every-2-days(start 11-26) match
+        let thu = db.get_daily_dose_schedule("2026-11-26").unwrap();
+        assert_eq!(thu.len(), 2);
+
+        // 2026-11-27 is Friday: neither matches
+        let fri = db.get_daily_dose_schedule("2026-11-27").unwrap();
+        assert!(fri.is_empty());
+
+        // 2026-11-28 is Saturday: only Every-2-days matches (+2 days)
+        let sat = db.get_daily_dose_schedule("2026-11-28").unwrap();
+        assert_eq!(sat.len(), 1);
+        assert_eq!(sat[0].medication_name, "Iron");
+
+        // 2026-11-30 is Monday: both Mon/Thu and Every-2-days (+4 days) match
+        let mon = db.get_daily_dose_schedule("2026-11-30").unwrap();
+        assert_eq!(mon.len(), 2);
+
+        // 2026-11-25 is Wednesday (before anchor 11-26): neither matches
+        let wed = db.get_daily_dose_schedule("2026-11-25").unwrap();
+        assert!(wed.is_empty());
     }
 }

@@ -105,6 +105,13 @@ CREATE INDEX IF NOT EXISTS idx_intake_med_date
     ON medication_intakes (medication_id, scheduled_date);
 "#;
 
+const SCHEMA_V3: &str = r#"
+ALTER TABLE medications ADD COLUMN reminder_frequency TEXT NOT NULL DEFAULT 'daily';
+ALTER TABLE medications ADD COLUMN reminder_weekdays_json TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE medications ADD COLUMN reminder_interval_days INTEGER NOT NULL DEFAULT 2;
+ALTER TABLE medications ADD COLUMN reminder_start_date TEXT;
+"#;
+
 pub fn run_migrations(conn: &Connection) -> CoreResult<()> {
     conn.execute_batch("PRAGMA foreign_keys = ON;")?;
     conn.execute_batch(SCHEMA_V1)?;
@@ -132,6 +139,20 @@ pub fn run_migrations(conn: &Connection) -> CoreResult<()> {
         let now = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string();
         conn.execute(
             "INSERT INTO schema_migrations (version, applied_at) VALUES (2, ?1)",
+            [now],
+        )?;
+    }
+
+    let v3_applied: i64 = conn.query_row(
+        "SELECT COUNT(1) FROM schema_migrations WHERE version = 3",
+        [],
+        |row| row.get(0),
+    )?;
+    if v3_applied == 0 {
+        conn.execute_batch(SCHEMA_V3)?;
+        let now = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S").to_string();
+        conn.execute(
+            "INSERT INTO schema_migrations (version, applied_at) VALUES (3, ?1)",
             [now],
         )?;
     }

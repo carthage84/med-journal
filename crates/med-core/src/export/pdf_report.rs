@@ -543,7 +543,8 @@ fn render_medications_section(
             details.push(tf(locale, "pdf.meds.schedule", &[("value", &med.schedule)]));
         }
         if med.reminder_enabled && !med.reminder_times.is_empty() {
-            let joined = med.reminder_times.join(", ");
+            let freq = med.frequency_label(locale);
+            let joined = format!("{} ({})", freq, med.reminder_times.join(", "));
             details.push(tf(locale, "pdf.meds.reminders", &[("value", &joined)]));
         }
         if let Some(start) = &med.started_at {

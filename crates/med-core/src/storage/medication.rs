@@ -1,9 +1,11 @@
 use crate::error::{CoreError, CoreResult};
 use crate::models::{
     DateRangeFilter, IntakeStatus, Medication, MedicationCategory, MedicationIntake, NewMedication,
-    NewMedicationIntake, ScheduledDoseItem, normalize_reminder_times, normalize_timestamp,
+    NewMedicationIntake, ReminderFrequency, ScheduledDoseItem, normalize_reminder_times,
+    normalize_timestamp, normalize_weekdays,
 };
 use crate::storage::Database;
+use chrono::NaiveDate;
 use rusqlite::{OptionalExtension, Row, params};
 use uuid::Uuid;
 
@@ -32,12 +34,14 @@ impl Database {
 
     pub(crate) fn upsert_medication(&self, med: &Medication) -> CoreResult<()> {
         let times_json = serde_json::to_string(&med.reminder_times)?;
+        let weekdays_json = serde_json::to_string(&med.reminder_weekdays)?;
         self.conn.execute(
             r#"
             INSERT INTO medications (
                 id, name, dosage, schedule, category, active, started_at, changed_at, notes,
-                reminder_enabled, reminder_times_json
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                reminder_enabled, reminder_times_json,
+                reminder_frequency, reminder_weekdays_json, reminder_interval_days, reminder_start_date
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
             ON CONFLICT(id) DO UPDATE SET
                 name = excluded.name,
                 dosage = excluded.dosage,
@@ -48,7 +52,11 @@ impl Database {
                 changed_at = excluded.changed_at,
                 notes = excluded.notes,
                 reminder_enabled = excluded.reminder_enabled,
-                reminder_times_json = excluded.reminder_times_json
+                reminder_times_json = excluded.reminder_times_json,
+                reminder_frequency = excluded.reminder_frequency,
+                reminder_weekdays_json = excluded.reminder_weekdays_json,
+                reminder_interval_days = excluded.reminder_interval_days,
+                reminder_start_date = excluded.reminder_start_date
             "#,
             params![
                 med.id,
@@ -62,6 +70,10 @@ impl Database {
                 med.notes,
                 i32::from(med.reminder_enabled),
                 times_json,
+                med.reminder_frequency.as_str(),
+                weekdays_json,
+                i32::from(med.reminder_interval_days.max(1)),
+                med.reminder_start_date,
             ],
         )?;
         Ok(())
@@ -73,7 +85,8 @@ impl Database {
             .query_row(
                 r#"
                 SELECT id, name, dosage, schedule, category, active, started_at, changed_at, notes,
-                       reminder_enabled, reminder_times_json
+                       reminder_enabled, reminder_times_json,
+                       reminder_frequency, reminder_weekdays_json, reminder_interval_days, reminder_start_date
                 FROM medications
                 WHERE id = ?1
                 "#,
@@ -88,7 +101,8 @@ impl Database {
         let sql = if active_only {
             r#"
             SELECT id, name, dosage, schedule, category, active, started_at, changed_at, notes,
-                   reminder_enabled, reminder_times_json
+                   reminder_enabled, reminder_times_json,
+                   reminder_frequency, reminder_weekdays_json, reminder_interval_days, reminder_start_date
             FROM medications
             WHERE active = 1
             ORDER BY category ASC, name ASC
@@ -96,7 +110,8 @@ impl Database {
         } else {
             r#"
             SELECT id, name, dosage, schedule, category, active, started_at, changed_at, notes,
-                   reminder_enabled, reminder_times_json
+                   reminder_enabled, reminder_times_json,
+                   reminder_frequency, reminder_weekdays_json, reminder_interval_days, reminder_start_date
             FROM medications
             ORDER BY active DESC, category ASC, name ASC
             "#
@@ -238,6 +253,12 @@ impl Database {
     /// Build the ordered list of scheduled doses for a given date (`YYYY-MM-DD`),
     /// pairing each slot with its recorded intake if already logged.
     pub fn get_daily_dose_schedule(&self, date: &str) -> CoreResult<Vec<ScheduledDoseItem>> {
+        let target_date = NaiveDate::parse_from_str(date.trim(), "%Y-%m-%d").map_err(|_| {
+            CoreError::validation_params(
+                "err.daily.date_format",
+                vec![("value", date.to_string())],
+            )
+        })?;
         let active_meds = self.list_medications(true)?;
         let day_intakes = self.list_medication_intakes(&DateRangeFilter {
             from: Some(date.to_string()),
@@ -246,7 +267,7 @@ impl Database {
 
         let mut schedule = Vec::new();
         for med in active_meds {
-            if !med.reminder_enabled || med.reminder_times.is_empty() {
+            if !med.is_scheduled_on(target_date) {
                 continue;
             }
             for time in &med.reminder_times {
@@ -288,6 +309,17 @@ fn clean_opt_date(date: &Option<String>) -> Option<String> {
 
 fn build_medication(id: String, input: &NewMedication) -> Medication {
     let reminder_times = normalize_reminder_times(&input.reminder_times);
+    let reminder_weekdays = normalize_weekdays(&input.reminder_weekdays);
+    let started_at = clean_opt_date(&input.started_at);
+    let reminder_start_date = clean_opt_date(&input.reminder_start_date).or_else(|| {
+        if input.reminder_frequency == ReminderFrequency::EveryNDays {
+            started_at
+                .clone()
+                .or_else(|| Some(chrono::Local::now().format("%Y-%m-%d").to_string()))
+        } else {
+            None
+        }
+    });
     Medication {
         id,
         name: input.name.trim().to_string(),
@@ -295,11 +327,15 @@ fn build_medication(id: String, input: &NewMedication) -> Medication {
         schedule: input.schedule.trim().to_string(),
         category: input.category,
         active: input.active,
-        started_at: clean_opt_date(&input.started_at),
+        started_at,
         changed_at: clean_opt_date(&input.changed_at),
         notes: input.notes.trim().to_string(),
         reminder_enabled: input.reminder_enabled && !reminder_times.is_empty(),
         reminder_times,
+        reminder_frequency: input.reminder_frequency,
+        reminder_weekdays,
+        reminder_interval_days: input.reminder_interval_days.clamp(2, 365),
+        reminder_start_date,
     }
 }
 
@@ -309,6 +345,12 @@ fn map_medication_row(row: &Row<'_>) -> rusqlite::Result<Medication> {
     let reminder_times_json: String = row.get(10)?;
     let reminder_times: Vec<String> =
         serde_json::from_str(&reminder_times_json).unwrap_or_default();
+    let freq_str: String = row.get(11)?;
+    let weekdays_json: String = row.get(12)?;
+    let reminder_weekdays: Vec<u8> =
+        normalize_weekdays(&serde_json::from_str::<Vec<u8>>(&weekdays_json).unwrap_or_default());
+    let interval_raw: i32 = row.get(13)?;
+    let reminder_interval_days = u16::try_from(interval_raw).unwrap_or(2).clamp(2, 365);
 
     Ok(Medication {
         id: row.get(0)?,
@@ -322,6 +364,10 @@ fn map_medication_row(row: &Row<'_>) -> rusqlite::Result<Medication> {
         notes: row.get(8)?,
         reminder_enabled: reminder_enabled_int != 0,
         reminder_times,
+        reminder_frequency: ReminderFrequency::from_db(&freq_str),
+        reminder_weekdays,
+        reminder_interval_days,
+        reminder_start_date: row.get(14)?,
     })
 }
 

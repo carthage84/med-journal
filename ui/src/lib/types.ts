@@ -114,6 +114,7 @@ export interface DailyLogEntry {
 }
 
 export type MedicationCategory = 'blood_pressure' | 'epilepsy' | 'rescue' | 'other';
+export type ReminderFrequency = 'daily' | 'weekdays' | 'every_n_days';
 
 export interface Medication {
   id: string;
@@ -127,6 +128,10 @@ export interface Medication {
   notes: string;
   reminder_enabled: boolean;
   reminder_times: string[];
+  reminder_frequency: ReminderFrequency;
+  reminder_weekdays: number[];
+  reminder_interval_days: number;
+  reminder_start_date: string | null;
 }
 
 export interface NewMedication {
@@ -140,6 +145,10 @@ export interface NewMedication {
   notes: string;
   reminder_enabled: boolean;
   reminder_times: string[];
+  reminder_frequency: ReminderFrequency;
+  reminder_weekdays: number[];
+  reminder_interval_days: number;
+  reminder_start_date: string | null;
 }
 
 export type IntakeStatus = 'taken' | 'skipped';

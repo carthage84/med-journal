@@ -5,6 +5,7 @@
     formatDateTime,
     formatTimeSeconds,
     medCategoryLabel,
+    medicationFrequencyLabel,
     nowLocalIsoSeconds,
     todayIso,
   } from '../format';
@@ -14,6 +15,7 @@
     Medication,
     MedicationCategory,
     MedicationIntake,
+    ReminderFrequency,
     ScheduledDoseItem,
   } from '../types';
   import ConfirmDialog from './ConfirmDialog.svelte';
@@ -51,6 +53,10 @@
   let notes = $state('');
   let reminderEnabled = $state(true);
   let reminderTimes = $state<string[]>(['08:00', '20:00']);
+  let reminderFrequency = $state<ReminderFrequency>('daily');
+  let reminderWeekdays = $state<number[]>([1, 4]);
+  let reminderIntervalDays = $state<number>(2);
+  let reminderStartDate = $state<string>(todayIso());
   let newRemEditorKey = $state(0);
 
   let saving = $state(false);
@@ -59,6 +65,11 @@
   let editingReminderMedId = $state<string | null>(null);
   let editReminderEnabled = $state(false);
   let editReminderTimes = $state<string[]>([]);
+  let editReminderFrequency = $state<ReminderFrequency>('daily');
+  let editReminderWeekdays = $state<number[]>([1, 4]);
+  let editReminderIntervalDays = $state<number>(2);
+  let editReminderStartDate = $state<string>(todayIso());
+  let editErrorMsg = $state('');
 
   let notifGranted = $state(true);
 
@@ -85,6 +96,18 @@
       errorMsg = t('reminder.times_empty');
       return;
     }
+    if (reminderEnabled && reminderFrequency === 'weekdays' && reminderWeekdays.length === 0) {
+      errorMsg = t('reminder.err_weekdays');
+      return;
+    }
+    if (
+      reminderEnabled &&
+      reminderFrequency === 'every_n_days' &&
+      (reminderIntervalDays < 2 || reminderIntervalDays > 365)
+    ) {
+      errorMsg = t('reminder.err_interval');
+      return;
+    }
     saving = true;
     try {
       if (reminderEnabled) {
@@ -102,6 +125,15 @@
         notes,
         reminder_enabled: reminderEnabled,
         reminder_times: reminderEnabled ? reminderTimes : [],
+        reminder_frequency: reminderEnabled ? reminderFrequency : 'daily',
+        reminder_weekdays:
+          reminderEnabled && reminderFrequency === 'weekdays' ? reminderWeekdays : [],
+        reminder_interval_days:
+          reminderEnabled && reminderFrequency === 'every_n_days' ? reminderIntervalDays : 2,
+        reminder_start_date:
+          reminderEnabled && reminderFrequency === 'every_n_days'
+            ? reminderStartDate.trim() || todayIso()
+            : null,
       });
       name = '';
       dosage = '';
@@ -111,6 +143,10 @@
       notes = '';
       reminderEnabled = true;
       reminderTimes = ['08:00', '20:00'];
+      reminderFrequency = 'daily';
+      reminderWeekdays = [1, 4];
+      reminderIntervalDays = 2;
+      reminderStartDate = todayIso();
       newRemEditorKey += 1;
       await onChanged(t('meds.added_notice'));
     } catch (err) {
@@ -122,30 +158,78 @@
 
   function startEditReminders(med: Medication) {
     editingReminderMedId = med.id;
+    editErrorMsg = '';
     editReminderEnabled = med.reminder_enabled;
     editReminderTimes =
       med.reminder_times.length > 0 ? [...med.reminder_times] : ['08:00', '20:00'];
+    editReminderFrequency = med.reminder_frequency ?? 'daily';
+    editReminderWeekdays =
+      med.reminder_weekdays && med.reminder_weekdays.length > 0
+        ? [...med.reminder_weekdays]
+        : [1, 4];
+    editReminderIntervalDays =
+      med.reminder_interval_days && med.reminder_interval_days >= 2
+        ? med.reminder_interval_days
+        : 2;
+    editReminderStartDate = med.reminder_start_date || med.started_at || todayIso();
   }
 
   async function saveEditReminders(med: Medication) {
-    if (editReminderEnabled && editReminderTimes.length === 0) return;
+    editErrorMsg = '';
+    if (editReminderEnabled && editReminderTimes.length === 0) {
+      editErrorMsg = t('reminder.times_empty');
+      return;
+    }
+    if (
+      editReminderEnabled &&
+      editReminderFrequency === 'weekdays' &&
+      editReminderWeekdays.length === 0
+    ) {
+      editErrorMsg = t('reminder.err_weekdays');
+      return;
+    }
+    if (
+      editReminderEnabled &&
+      editReminderFrequency === 'every_n_days' &&
+      (editReminderIntervalDays < 2 || editReminderIntervalDays > 365)
+    ) {
+      editErrorMsg = t('reminder.err_interval');
+      return;
+    }
     if (editReminderEnabled) {
       notifGranted = await ensureNotificationPermission();
     }
-    await api.updateMedication(med.id, {
-      name: med.name,
-      dosage: med.dosage,
-      schedule: med.schedule,
-      category: med.category,
-      active: med.active,
-      started_at: med.started_at,
-      changed_at: med.changed_at,
-      notes: med.notes,
-      reminder_enabled: editReminderEnabled,
-      reminder_times: editReminderEnabled ? editReminderTimes : [],
-    });
-    editingReminderMedId = null;
-    await onChanged(t('settings.saved_notice'));
+    try {
+      await api.updateMedication(med.id, {
+        name: med.name,
+        dosage: med.dosage,
+        schedule: med.schedule,
+        category: med.category,
+        active: med.active,
+        started_at: med.started_at,
+        changed_at: med.changed_at,
+        notes: med.notes,
+        reminder_enabled: editReminderEnabled,
+        reminder_times: editReminderEnabled ? editReminderTimes : [],
+        reminder_frequency: editReminderEnabled ? editReminderFrequency : 'daily',
+        reminder_weekdays:
+          editReminderEnabled && editReminderFrequency === 'weekdays'
+            ? editReminderWeekdays
+            : [],
+        reminder_interval_days:
+          editReminderEnabled && editReminderFrequency === 'every_n_days'
+            ? editReminderIntervalDays
+            : 2,
+        reminder_start_date:
+          editReminderEnabled && editReminderFrequency === 'every_n_days'
+            ? editReminderStartDate.trim() || todayIso()
+            : null,
+      });
+      editingReminderMedId = null;
+      await onChanged(t('settings.saved_notice'));
+    } catch (err) {
+      editErrorMsg = String(err);
+    }
   }
 
   async function toggleActive(med: Medication) {
@@ -160,6 +244,10 @@
       notes: med.notes,
       reminder_enabled: med.reminder_enabled,
       reminder_times: med.reminder_times,
+      reminder_frequency: med.reminder_frequency ?? 'daily',
+      reminder_weekdays: med.reminder_weekdays ?? [],
+      reminder_interval_days: med.reminder_interval_days ?? 2,
+      reminder_start_date: med.reminder_start_date ?? null,
     });
     await onChanged(med.active ? t('meds.stopped_notice') : t('meds.activated_notice'));
   }
@@ -268,8 +356,18 @@
         {#key newRemEditorKey}
           <ReminderTimesEditor
             times={reminderTimes}
+            frequency={reminderFrequency}
+            weekdays={reminderWeekdays}
+            intervalDays={reminderIntervalDays}
+            startDate={reminderStartDate}
             idPrefix="new-med-rem"
-            onChange={(next) => (reminderTimes = next)}
+            onChange={(next) => {
+              reminderTimes = next.times;
+              reminderFrequency = next.frequency;
+              reminderWeekdays = next.weekdays;
+              reminderIntervalDays = next.intervalDays;
+              reminderStartDate = next.startDate;
+            }}
           />
         {/key}
       {/if}
@@ -329,7 +427,9 @@
           <div class="row">
             <span class="badge badge-info">{medCategoryLabel(med.category)}</span>
             {#if med.reminder_enabled && med.reminder_times.length > 0}
-              <span class="badge badge-ok">{med.reminder_times.join(' · ')}</span>
+              <span class="badge badge-ok">
+                {medicationFrequencyLabel(med)} · {med.reminder_times.join(', ')}
+              </span>
             {/if}
             {#if med.schedule}
               <span class="muted">{med.schedule}</span>
@@ -358,9 +458,22 @@
               {#if editReminderEnabled}
                 <ReminderTimesEditor
                   times={editReminderTimes}
+                  frequency={editReminderFrequency}
+                  weekdays={editReminderWeekdays}
+                  intervalDays={editReminderIntervalDays}
+                  startDate={editReminderStartDate}
                   idPrefix={`edit-rem-${med.id}`}
-                  onChange={(next) => (editReminderTimes = next)}
+                  onChange={(next) => {
+                    editReminderTimes = next.times;
+                    editReminderFrequency = next.frequency;
+                    editReminderWeekdays = next.weekdays;
+                    editReminderIntervalDays = next.intervalDays;
+                    editReminderStartDate = next.startDate;
+                  }}
                 />
+              {/if}
+              {#if editErrorMsg}
+                <p class="error-text" role="alert">{editErrorMsg}</p>
               {/if}
               <div class="row">
                 <button
