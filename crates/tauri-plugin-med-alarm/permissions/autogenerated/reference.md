@@ -15,6 +15,7 @@ Default permissions for the Med Alarm native alarm clock plugin
 - `allow-share-exported-file`
 - `allow-save-exported-file`
 - `allow-pick-json-file`
+- `allow-get-system-date-format`
 
 ## Permission Table
 
@@ -24,6 +25,32 @@ Default permissions for the Med Alarm native alarm clock plugin
 <th>Description</th>
 </tr>
 
+
+<tr>
+<td>
+
+`med-alarm:allow-get-system-date-format`
+
+</td>
+<td>
+
+Enables the get_system_date_format command without any pre-configured scope.
+
+</td>
+</tr>
+
+<tr>
+<td>
+
+`med-alarm:deny-get-system-date-format`
+
+</td>
+<td>
+
+Denies the get_system_date_format command without any pre-configured scope.
+
+</td>
+</tr>
 
 <tr>
 <td>

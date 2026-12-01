@@ -61,6 +61,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::share_exported_file,
             commands::save_exported_file,
             commands::pick_json_file,
+            commands::get_system_date_format,
         ])
         .setup(|app, api| {
             #[cfg(mobile)]

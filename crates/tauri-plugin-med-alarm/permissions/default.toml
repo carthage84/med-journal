@@ -14,4 +14,5 @@ permissions = [
   "allow-share-exported-file",
   "allow-save-exported-file",
   "allow-pick-json-file",
+  "allow-get-system-date-format",
 ]

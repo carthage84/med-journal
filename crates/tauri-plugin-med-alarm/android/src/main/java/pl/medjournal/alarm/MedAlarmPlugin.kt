@@ -17,6 +17,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import android.text.format.DateFormat as AndroidDateFormat
 import androidx.activity.result.ActivityResult
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.FileProvider
@@ -30,6 +31,9 @@ import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import org.json.JSONObject
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 @InvokeArg
 class PickSoundArgs {
@@ -560,6 +564,72 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
         } catch (err: Exception) {
             invoke.reject("Failed to read backup file: ${err.message}")
         }
+    }
+
+    @Command
+    fun getSystemDateFormat(invoke: Invoke) {
+        val appCtx = activity.applicationContext
+        val formatLocale = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            Locale.getDefault(Locale.Category.FORMAT)
+        } else {
+            Locale.getDefault()
+        }
+
+        val rawPattern = (AndroidDateFormat.getDateFormat(appCtx) as? SimpleDateFormat)?.toPattern()
+            ?.takeIf { it.isNotBlank() }
+            ?: AndroidDateFormat.getBestDateTimePattern(formatLocale, "yMd")
+            ?: ""
+
+        var inQuotes = false
+        val strippedPattern = buildString {
+            for (ch in rawPattern) {
+                if (ch == '\'') {
+                    inQuotes = !inQuotes
+                } else if (!inQuotes) {
+                    append(ch)
+                }
+            }
+        }
+
+        val orderFromAndroid = try {
+            String(AndroidDateFormat.getDateFormatOrder(appCtx))
+        } catch (_: Exception) {
+            ""
+        }
+
+        val order = buildString {
+            val source = if (orderFromAndroid.isNotEmpty()) orderFromAndroid else strippedPattern
+            for (ch in source) {
+                when (ch) {
+                    'd', 'D' -> if (!contains('d')) append('d')
+                    'M', 'L' -> if (!contains('M')) append('M')
+                    'y', 'Y' -> if (!contains('y')) append('y')
+                }
+            }
+        }.let { if (it.length == 3) it else "dMy" }
+
+        val separator = strippedPattern.firstOrNull { it == '.' || it == '/' || it == '-' }?.toString()
+            ?: when (order) {
+                "Mdy" -> "/"
+                "yMd" -> "-"
+                else -> "."
+            }
+
+        val is24Hour = AndroidDateFormat.is24HourFormat(appCtx)
+        val calFirstDay = Calendar.getInstance(formatLocale).firstDayOfWeek
+        // Calendar.DAY_OF_WEEK: Sun=1, Mon=2..Sat=7 -> ISO: Mon=1..Sun=7
+        val isoFirstDay = ((calFirstDay + 5) % 7) + 1
+
+        invoke.resolve(
+            JSObject().apply {
+                put("localeTag", formatLocale.toLanguageTag())
+                put("datePattern", rawPattern)
+                put("dateOrder", order)
+                put("dateSeparator", separator)
+                put("is24Hour", is24Hour)
+                put("firstDayOfWeek", isoFirstDay)
+            }
+        )
     }
 
     override fun onPause(activity: AppCompatActivity) {

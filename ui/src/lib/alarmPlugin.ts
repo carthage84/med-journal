@@ -140,6 +140,24 @@ export interface PickedTextFile {
   content: string;
 }
 
+export interface SystemDateFormatInfo {
+  localeTag: string;
+  datePattern: string;
+  dateOrder: string;
+  dateSeparator: string;
+  is24Hour: boolean;
+  firstDayOfWeek: number;
+}
+
+export async function getSystemDateFormat(): Promise<SystemDateFormatInfo | null> {
+  if (!isTauriRuntime()) return null;
+  try {
+    return await invoke<SystemDateFormatInfo | null>('plugin:med-alarm|get_system_date_format');
+  } catch {
+    return null;
+  }
+}
+
 export async function shareExportedFile(
   filePath: string,
   mimeType: string,

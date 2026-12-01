@@ -1,7 +1,7 @@
 use crate::models::{
     AlarmSoundInfo, NativeAlarmSpec, PendingActionsResponse, PendingAlarmAction, PickSoundArgs,
     PickedTextFile, PreviewSoundArgs, SaveFileArgs, SavedDocumentInfo, ShareFileArgs, SnoozeArgs,
-    SyncAlarmsArgs,
+    SyncAlarmsArgs, SystemDateFormatInfo,
 };
 use tauri::{
     AppHandle, Runtime,
@@ -91,6 +91,12 @@ impl<R: Runtime> MedAlarm<R> {
     pub fn pick_json_file(&self) -> crate::Result<Option<PickedTextFile>> {
         self.0
             .run_mobile_plugin("pickJsonFile", ())
+            .map_err(Into::into)
+    }
+
+    pub fn get_system_date_format(&self) -> crate::Result<Option<SystemDateFormatInfo>> {
+        self.0
+            .run_mobile_plugin("getSystemDateFormat", ())
             .map_err(Into::into)
     }
 }

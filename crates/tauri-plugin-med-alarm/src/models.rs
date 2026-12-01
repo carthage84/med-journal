@@ -117,3 +117,14 @@ pub struct PickedTextFile {
     pub display_name: String,
     pub content: String,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemDateFormatInfo {
+    pub locale_tag: String,
+    pub date_pattern: String,
+    pub date_order: String,
+    pub date_separator: String,
+    pub is_24_hour: bool,
+    pub first_day_of_week: u8,
+}

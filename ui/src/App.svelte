@@ -17,6 +17,7 @@
     nowTimeHHMM,
     todayIso,
   } from './lib/format';
+  import { refreshSystemDateFormat } from './lib/systemDateFormat.svelte';
   import {
     getLanguagePreference,
     setLanguagePreference,
@@ -353,9 +354,16 @@
     });
 
     const handleFocus = () => {
+      void refreshSystemDateFormat();
       void refreshAll();
     };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshSystemDateFormat();
+      }
+    };
     window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
 
     let unsubNotif: () => void = () => {};
     void initNotificationListeners((action, payload) => {
@@ -388,11 +396,13 @@
       }
     }, 15_000);
 
+    void refreshSystemDateFormat();
     void refreshAll();
     return () => {
       stopAlarmTone();
       void stopSystemPreviewSound();
       window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
       unsubSystem();
       unsubStorage();
       unsubNotif();

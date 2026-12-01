@@ -10,6 +10,7 @@ const COMMANDS: &[&str] = &[
     "share_exported_file",
     "save_exported_file",
     "pick_json_file",
+    "get_system_date_format",
 ];
 
 fn main() {

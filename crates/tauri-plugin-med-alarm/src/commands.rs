@@ -1,7 +1,7 @@
 use crate::MedAlarmExt;
 use crate::models::{
     AlarmSoundInfo, NativeAlarmSpec, PendingAlarmAction, PickSoundArgs, PickedTextFile,
-    PreviewSoundArgs, SaveFileArgs, SavedDocumentInfo, ShareFileArgs,
+    PreviewSoundArgs, SaveFileArgs, SavedDocumentInfo, ShareFileArgs, SystemDateFormatInfo,
 };
 use tauri::{AppHandle, Runtime};
 
@@ -128,6 +128,15 @@ pub async fn pick_json_file<R: Runtime>(
     app: AppHandle<R>,
 ) -> crate::Result<Option<PickedTextFile>> {
     tauri::async_runtime::spawn_blocking(move || app.med_alarm().pick_json_file())
+        .await
+        .map_err(|e| crate::Error::Message(e.to_string()))?
+}
+
+#[tauri::command]
+pub async fn get_system_date_format<R: Runtime>(
+    app: AppHandle<R>,
+) -> crate::Result<Option<SystemDateFormatInfo>> {
+    tauri::async_runtime::spawn_blocking(move || app.med_alarm().get_system_date_format())
         .await
         .map_err(|e| crate::Error::Message(e.to_string()))?
 }

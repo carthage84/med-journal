@@ -40,7 +40,7 @@
   const MINUTES = Array.from({ length: 60 }, (_, i) => i);
   const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
 
-  const firstDayOfWeek = getDeviceFirstDayOfWeek(); // 1=Mon..7=Sun
+  const firstDayOfWeek = $derived(getDeviceFirstDayOfWeek()); // 1=Mon..7=Sun
 
   const todayParts = $derived.by(() => {
     const p = parseIsoDate(todayIso());
