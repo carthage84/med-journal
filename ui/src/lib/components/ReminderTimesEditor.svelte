@@ -3,6 +3,7 @@
   import { t } from '../i18n/index.svelte';
   import { compute12hPair, is12hPair } from '../reminders';
   import type { ReminderFrequency } from '../types';
+  import DateTimePicker from './DateTimePicker.svelte';
 
   export interface ReminderScheduleChange {
     times: string[];
@@ -215,11 +216,11 @@
         </div>
         <div class="field">
           <label for={`${idPrefix}-start-date`}>{t('reminder.start_date_label')}</label>
-          <input
+          <DateTimePicker
             id={`${idPrefix}-start-date`}
-            type="date"
+            mode="date"
             value={startDate}
-            oninput={(e) => emit({ startDate: e.currentTarget.value })}
+            onChange={(next) => emit({ startDate: next })}
           />
         </div>
       </div>

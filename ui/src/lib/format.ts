@@ -10,8 +10,114 @@ import type {
   SleepQuality,
 } from './types';
 
-function pad2(n: number): string {
+export interface CalendarDateParts {
+  year: number;
+  month: number; // 1..12
+  day: number; // 1..31
+}
+
+export interface LocalDateTimeParts extends CalendarDateParts {
+  hour: number; // 0..23
+  minute: number; // 0..59
+  second: number; // 0..59
+}
+
+interface TemporalPlainLike {
+  toLocaleString(locales?: string | string[], options?: Intl.DateTimeFormatOptions): string;
+}
+
+interface TemporalApi {
+  PlainDate?: {
+    from(parts: { year: number; month: number; day: number }): TemporalPlainLike;
+  };
+  PlainDateTime?: {
+    from(parts: {
+      year: number;
+      month: number;
+      day: number;
+      hour: number;
+      minute: number;
+      second?: number;
+    }): TemporalPlainLike;
+  };
+  PlainTime?: {
+    from(parts: { hour: number; minute: number; second?: number }): TemporalPlainLike;
+  };
+}
+
+function getTemporal(): TemporalApi | undefined {
+  return (globalThis as { Temporal?: TemporalApi }).Temporal;
+}
+
+const DATE_FMT_OPTIONS: Intl.DateTimeFormatOptions = {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+};
+
+const DATETIME_FMT_OPTIONS: Intl.DateTimeFormatOptions = {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+};
+
+const TIME_SEC_FMT_OPTIONS: Intl.DateTimeFormatOptions = {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+};
+
+export function pad2(n: number): string {
   return String(n).padStart(2, '0');
+}
+
+export function parseIsoDate(iso: string): CalendarDateParts | null {
+  if (!iso) return null;
+  const [yStr, mStr, dStr] = iso.trim().split('-');
+  const year = Number.parseInt(yStr ?? '', 10);
+  const month = Number.parseInt(mStr ?? '', 10);
+  const day = Number.parseInt(dStr ?? '', 10);
+  if (
+    Number.isNaN(year) ||
+    Number.isNaN(month) ||
+    Number.isNaN(day) ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31
+  ) {
+    return null;
+  }
+  return { year, month, day };
+}
+
+export function parseIsoDateTime(iso: string): LocalDateTimeParts | null {
+  if (!iso) return null;
+  const [datePart, timePart] = iso.trim().split('T');
+  const date = parseIsoDate(datePart ?? '');
+  if (!date || !timePart) return null;
+  const [hStr = '0', minStr = '0', sStr = '0'] = timePart.split(':');
+  const hour = Number.parseInt(hStr, 10);
+  const minute = Number.parseInt(minStr, 10);
+  const second = Number.parseInt(sStr.slice(0, 2), 10);
+  if (
+    Number.isNaN(hour) ||
+    Number.isNaN(minute) ||
+    hour < 0 ||
+    hour > 23 ||
+    minute < 0 ||
+    minute > 59
+  ) {
+    return null;
+  }
+  return {
+    ...date,
+    hour,
+    minute,
+    second: Number.isNaN(second) || second < 0 || second > 59 ? 0 : second,
+  };
 }
 
 export function nowLocalInput(): string {
@@ -31,7 +137,35 @@ export function nowTimeHHMM(): string {
 
 export function formatTimeSeconds(iso: string): string {
   const time = iso.split('T')[1] ?? '';
-  return time.slice(0, 8) || iso;
+  const [hStr, mStr, sStr] = time.split(':');
+  const hour = Number.parseInt(hStr ?? '', 10);
+  const minute = Number.parseInt(mStr ?? '', 10);
+  const second = Number.parseInt((sStr ?? '0').slice(0, 2), 10);
+  if (
+    Number.isNaN(hour) ||
+    Number.isNaN(minute) ||
+    hour < 0 ||
+    hour > 23 ||
+    minute < 0 ||
+    minute > 59
+  ) {
+    return time.slice(0, 8) || iso;
+  }
+  const safeSec = Number.isNaN(second) || second < 0 || second > 59 ? 0 : second;
+  try {
+    const temporal = getTemporal();
+    if (temporal?.PlainTime) {
+      return temporal.PlainTime.from({ hour, minute, second: safeSec }).toLocaleString(
+        undefined,
+        TIME_SEC_FMT_OPTIONS,
+      );
+    }
+    return new Intl.DateTimeFormat(undefined, TIME_SEC_FMT_OPTIONS).format(
+      new Date(2000, 0, 1, hour, minute, safeSec),
+    );
+  } catch {
+    return `${pad2(hour)}:${pad2(minute)}:${pad2(safeSec)}`;
+  }
 }
 
 export function todayIso(): string {
@@ -55,22 +189,101 @@ export function suggestDayPeriod(dateTimeStr: string): DayPeriod {
   return 'night';
 }
 
+/**
+ * Format an ISO-8601 local timestamp (YYYY-MM-DDTHH:MM[:SS]) using the device's OS regional
+ * date & time format (e.g. MM/DD/YYYY 12h on en-US phones, DD.MM.YYYY 24h on pl-PL phones),
+ * without UTC/timezone drift.
+ */
 export function formatDateTime(iso: string): string {
   if (!iso) return '—';
-  const [date, time = ''] = iso.split('T');
-  const [y, m, d] = date.split('-');
-  const hm = time.slice(0, 5);
-  if (!d || !m || !y) return iso;
-  if (getActiveLocale() === 'pl') {
-    return `${d}.${m}.${y} ${hm}`.trim();
+  const parts = parseIsoDateTime(iso);
+  if (!parts) {
+    const dateOnly = parseIsoDate(iso.split('T')[0] ?? '');
+    return dateOnly ? formatDate(iso.split('T')[0] ?? '') : iso;
   }
-  return `${y}-${m}-${d} ${hm}`.trim();
+  try {
+    const temporal = getTemporal();
+    if (temporal?.PlainDateTime) {
+      return temporal.PlainDateTime.from({
+        year: parts.year,
+        month: parts.month,
+        day: parts.day,
+        hour: parts.hour,
+        minute: parts.minute,
+      }).toLocaleString(undefined, DATETIME_FMT_OPTIONS);
+    }
+    return new Intl.DateTimeFormat(undefined, DATETIME_FMT_OPTIONS).format(
+      new Date(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, 0),
+    );
+  } catch {
+    return `${parts.year}-${pad2(parts.month)}-${pad2(parts.day)} ${pad2(parts.hour)}:${pad2(parts.minute)}`;
+  }
 }
 
+/**
+ * Format an ISO-8601 calendar date (YYYY-MM-DD) using the device's OS regional date format,
+ * without UTC/timezone drift.
+ */
 export function formatDate(iso: string): string {
-  const [y, m, d] = iso.split('-');
-  if (!d || !m || !y) return iso;
-  return getActiveLocale() === 'pl' ? `${d}.${m}.${y}` : `${y}-${m}-${d}`;
+  const parts = parseIsoDate(iso);
+  if (!parts) return iso;
+  try {
+    const temporal = getTemporal();
+    if (temporal?.PlainDate) {
+      return temporal.PlainDate.from(parts).toLocaleString(undefined, DATE_FMT_OPTIONS);
+    }
+    // Use local noon to avoid any historical midnight DST gap edge cases
+    return new Intl.DateTimeFormat(undefined, DATE_FMT_OPTIONS).format(
+      new Date(parts.year, parts.month - 1, parts.day, 12, 0, 0),
+    );
+  } catch {
+    return getActiveLocale() === 'pl'
+      ? `${pad2(parts.day)}.${pad2(parts.month)}.${parts.year}`
+      : `${parts.year}-${pad2(parts.month)}-${pad2(parts.day)}`;
+  }
+}
+
+/**
+ * Format a 24h hour (0..23) respecting the device's 12h/24h preference for time picker labels.
+ */
+export function formatHourLabel(hour: number): string {
+  try {
+    const resolved = new Intl.DateTimeFormat(undefined, { hour: '2-digit' }).resolvedOptions();
+    if (resolved.hour12 || resolved.hourCycle === 'h11' || resolved.hourCycle === 'h12') {
+      return new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).format(
+        new Date(2000, 0, 1, hour, 0, 0),
+      );
+    }
+  } catch {
+    // fall back to 24h zero-padded
+  }
+  return pad2(hour);
+}
+
+/**
+ * Returns the ISO weekday (1 = Monday .. 7 = Sunday) that starts the week in the device's OS locale.
+ */
+export function getDeviceFirstDayOfWeek(): number {
+  try {
+    const localeTag = Intl.DateTimeFormat().resolvedOptions().locale;
+    if (typeof Intl.Locale === 'function' && localeTag) {
+      const loc = new Intl.Locale(localeTag) as Intl.Locale & {
+        getWeekInfo?: () => { firstDay?: number };
+        weekInfo?: { firstDay?: number };
+      };
+      const firstDay = loc.getWeekInfo?.()?.firstDay ?? loc.weekInfo?.firstDay;
+      if (firstDay && firstDay >= 1 && firstDay <= 7) {
+        return firstDay;
+      }
+    }
+    const upper = localeTag.toUpperCase();
+    if (upper.endsWith('-US') || upper.endsWith('-CA') || upper.endsWith('-JP')) {
+      return 7; // Sunday
+    }
+  } catch {
+    // fall back to Monday
+  }
+  return 1;
 }
 
 export function formatDuration(seconds: number | null): string {

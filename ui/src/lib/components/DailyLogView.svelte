@@ -10,6 +10,7 @@
     type SleepQuality,
   } from '../types';
   import DailyLogCharts from './DailyLogCharts.svelte';
+  import DateTimePicker from './DateTimePicker.svelte';
 
   interface Props {
     logs: DailyLogEntry[];
@@ -157,7 +158,13 @@
 
     <div class="field">
       <label for="dl-date">{t('daily.date')}</label>
-      <input id="dl-date" type="date" bind:value={selectedDate} required />
+      <DateTimePicker
+        id="dl-date"
+        mode="date"
+        value={selectedDate}
+        required
+        onChange={(next) => (selectedDate = next)}
+      />
     </div>
 
     <label class="check-row">

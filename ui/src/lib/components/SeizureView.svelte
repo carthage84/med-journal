@@ -19,6 +19,7 @@
     type StopwatchCapture,
   } from '../types';
   import ConfirmDialog from './ConfirmDialog.svelte';
+  import DateTimePicker from './DateTimePicker.svelte';
   import SeizureCharts from './SeizureCharts.svelte';
   import SeizureTimer from './SeizureTimer.svelte';
 
@@ -162,7 +163,13 @@
 
     <div class="field">
       <label for="sz-dt">{t('seizure.occurred_at')}</label>
-      <input id="sz-dt" type="datetime-local" required bind:value={occurredAt} />
+      <DateTimePicker
+        id="sz-dt"
+        mode="datetime"
+        value={occurredAt}
+        required
+        onChange={(next) => (occurredAt = next)}
+      />
     </div>
 
     <div class="grid-2">

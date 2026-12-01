@@ -19,6 +19,7 @@
     ScheduledDoseItem,
   } from '../types';
   import ConfirmDialog from './ConfirmDialog.svelte';
+  import DateTimePicker from './DateTimePicker.svelte';
   import ReminderTimesEditor from './ReminderTimesEditor.svelte';
   import TodayScheduleCard from './TodayScheduleCard.svelte';
 
@@ -379,11 +380,21 @@
         <div class="grid-2">
           <div class="field">
             <label for="med-start">{t('meds.started_at')}</label>
-            <input id="med-start" type="date" bind:value={startedAt} />
+            <DateTimePicker
+              id="med-start"
+              mode="date"
+              value={startedAt}
+              onChange={(next) => (startedAt = next)}
+            />
           </div>
           <div class="field">
             <label for="med-chg">{t('meds.changed_at')}</label>
-            <input id="med-chg" type="date" bind:value={changedAt} />
+            <DateTimePicker
+              id="med-chg"
+              mode="date"
+              value={changedAt}
+              onChange={(next) => (changedAt = next)}
+            />
           </div>
         </div>
         <div class="field">

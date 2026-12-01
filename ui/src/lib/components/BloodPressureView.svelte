@@ -20,6 +20,7 @@
   } from '../types';
   import BpChart from './BpChart.svelte';
   import ConfirmDialog from './ConfirmDialog.svelte';
+  import DateTimePicker from './DateTimePicker.svelte';
 
   interface Props {
     entries: BloodPressureEntry[];
@@ -251,12 +252,12 @@
     <div class="grid-datetime-pair">
       <div class="field">
         <label for="bp-dt">{t('bp.datetime')}</label>
-        <input
+        <DateTimePicker
           id="bp-dt"
-          type="datetime-local"
+          mode="datetime"
           value={measuredAt}
-          oninput={(e) => handleDateChange(e.currentTarget.value)}
           required
+          onChange={handleDateChange}
         />
       </div>
       <div class="field">

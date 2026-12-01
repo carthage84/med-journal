@@ -29,6 +29,7 @@
     ScheduledDoseItem,
     ThemePreference,
   } from '../types';
+  import DateTimePicker from './DateTimePicker.svelte';
   import MedicationsView from './MedicationsView.svelte';
 
   interface Props {
@@ -460,11 +461,21 @@
           <div class="grid-2" style="margin-top: 0.65rem">
             <div class="field">
               <label for="exp-from">{t('export.from')}</label>
-              <input id="exp-from" type="date" bind:value={fromDate} />
+              <DateTimePicker
+                id="exp-from"
+                mode="date"
+                value={fromDate}
+                onChange={(next) => (fromDate = next)}
+              />
             </div>
             <div class="field">
               <label for="exp-to">{t('export.to')}</label>
-              <input id="exp-to" type="date" bind:value={toDate} />
+              <DateTimePicker
+                id="exp-to"
+                mode="date"
+                value={toDate}
+                onChange={(next) => (toDate = next)}
+              />
             </div>
           </div>
         {/if}
