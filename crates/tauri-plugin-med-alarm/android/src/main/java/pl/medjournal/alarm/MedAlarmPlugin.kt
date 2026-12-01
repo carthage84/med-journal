@@ -373,6 +373,28 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
         return if (base.isNotEmpty()) base else "*/*"
     }
 
+    private fun resolveAllowedExportFile(rawPath: String?): File? {
+        val trimmed = rawPath?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        return try {
+            val candidate = File(trimmed).canonicalFile
+            if (!candidate.isFile) return null
+            val appCtx = activity.applicationContext
+            val allowedDirs = listOf(
+                File(appCtx.cacheDir, "exports").canonicalFile,
+                File(appCtx.filesDir, "exports").canonicalFile,
+            )
+            val candidatePath = candidate.path
+            val isInsideAllowed = allowedDirs.any { dir ->
+                val prefix = dir.path.trimEnd(File.separatorChar) + File.separatorChar
+                candidatePath.startsWith(prefix)
+            }
+            if (isInsideAllowed) candidate else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun resolveDisplayName(uri: Uri, fallback: String): String {
         val appCtx = activity.applicationContext
         try {
@@ -397,14 +419,9 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun shareFile(invoke: Invoke) {
         val args = invoke.parseArgs(ShareFileArgs::class.java)
-        val path = args.filePath?.trim().orEmpty()
-        if (path.isEmpty()) {
-            invoke.reject("Missing file path")
-            return
-        }
-        val file = File(path)
-        if (!file.exists()) {
-            invoke.reject("Exported file not found: $path")
+        val file = resolveAllowedExportFile(args.filePath)
+        if (file == null) {
+            invoke.reject("Exported file not found or outside allowed exports directory")
             return
         }
 
@@ -438,15 +455,15 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun saveFile(invoke: Invoke) {
         val args = invoke.parseArgs(SaveFileArgs::class.java)
-        val srcPath = args.sourcePath?.trim().orEmpty()
-        if (srcPath.isEmpty() || !File(srcPath).exists()) {
-            invoke.reject("Source export file not found")
+        val srcFile = resolveAllowedExportFile(args.sourcePath)
+        if (srcFile == null) {
+            invoke.reject("Source export file not found or outside allowed exports directory")
             return
         }
-        val filename = args.filename?.takeIf { it.isNotBlank() } ?: File(srcPath).name
+        val filename = args.filename?.takeIf { it.isNotBlank() } ?: srcFile.name
         val mime = cleanMimeType(args.mimeType)
 
-        pendingSaveSourcePath = srcPath
+        pendingSaveSourcePath = srcFile.path
         pendingSaveFilename = filename
 
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
@@ -476,13 +493,9 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
             return
         }
         val destUri = result.data!!.data!!
-        if (srcPath.isNullOrBlank()) {
-            invoke.reject("Missing source export file")
-            return
-        }
-        val srcFile = File(srcPath)
-        if (!srcFile.exists()) {
-            invoke.reject("Exported file no longer exists")
+        val srcFile = resolveAllowedExportFile(srcPath)
+        if (srcFile == null) {
+            invoke.reject("Exported file no longer exists or is outside allowed exports directory")
             return
         }
 

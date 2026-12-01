@@ -18,6 +18,8 @@ crates/tauri-plugin-med-alarm/android/.tauri
 *.aab
 *.keystore
 *.jks
+keystore.properties
+key.properties
 
 # Local databases & temporary exports
 *.db

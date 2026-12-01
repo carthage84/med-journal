@@ -103,7 +103,10 @@ mod tests {
         let mut pl_keys: Vec<&String> = PL_CATALOG.keys().collect();
         en_keys.sort();
         pl_keys.sort();
-        assert_eq!(en_keys, pl_keys, "en.json and pl.json keys must stay in sync");
+        assert_eq!(
+            en_keys, pl_keys,
+            "en.json and pl.json keys must stay in sync"
+        );
     }
 
     #[test]
@@ -112,6 +115,9 @@ mod tests {
         assert_eq!(Locale::from_code("en-GB"), Locale::En);
         assert_eq!(translate_tag(Locale::Pl, "bp", "headache"), "ból głowy");
         assert_eq!(translate_tag(Locale::En, "bp", "headache"), "headache");
-        assert_eq!(translate_tag(Locale::En, "bp", "custom note"), "custom note");
+        assert_eq!(
+            translate_tag(Locale::En, "bp", "custom note"),
+            "custom note"
+        );
     }
 }

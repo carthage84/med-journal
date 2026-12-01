@@ -194,9 +194,13 @@ impl NewMedication {
         if self.dosage.trim().is_empty() {
             return Err(CoreError::validation("err.med.dosage_empty"));
         }
-        for date in [&self.started_at, &self.changed_at, &self.reminder_start_date]
-            .into_iter()
-            .flatten()
+        for date in [
+            &self.started_at,
+            &self.changed_at,
+            &self.reminder_start_date,
+        ]
+        .into_iter()
+        .flatten()
         {
             if !date.trim().is_empty()
                 && NaiveDate::parse_from_str(date.trim(), "%Y-%m-%d").is_err()

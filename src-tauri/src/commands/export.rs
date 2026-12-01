@@ -14,9 +14,22 @@ pub struct ExportFileResult {
     pub size_bytes: usize,
 }
 
+fn sanitize_slug_part(raw: &str) -> Option<String> {
+    let cleaned: String = raw
+        .trim()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .collect();
+    if cleaned.is_empty() {
+        None
+    } else {
+        Some(cleaned)
+    }
+}
+
 fn date_range_slug(from: Option<&str>, to: Option<&str>) -> String {
-    let f = from.map(str::trim).filter(|s| !s.is_empty());
-    let t = to.map(str::trim).filter(|s| !s.is_empty());
+    let f = from.and_then(sanitize_slug_part);
+    let t = to.and_then(sanitize_slug_part);
     match (f, t) {
         (Some(a), Some(b)) => format!("{a}_{b}"),
         (Some(a), None) => format!("from-{a}"),
@@ -158,4 +171,22 @@ fn write_export(
         mime_type: mime_type.to_string(),
         size_bytes: bytes.len(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::date_range_slug;
+
+    #[test]
+    fn sanitizes_date_range_slug_to_safe_filename_chars() {
+        assert_eq!(
+            date_range_slug(Some("2026-01-01"), Some("2026-01-31")),
+            "2026-01-01_2026-01-31"
+        );
+        assert_eq!(
+            date_range_slug(Some("../../etc/passwd"), Some("2026/02\\01")),
+            "etcpasswd_20260201"
+        );
+        assert!(date_range_slug(Some("../.."), Some("   ")).starts_with("all_"));
+    }
 }

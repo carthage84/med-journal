@@ -47,7 +47,10 @@ impl<R: Runtime> MedAlarm<R> {
         Ok(())
     }
 
-    pub fn save_exported_file(&self, _args: SaveFileArgs) -> crate::Result<Option<SavedDocumentInfo>> {
+    pub fn save_exported_file(
+        &self,
+        _args: SaveFileArgs,
+    ) -> crate::Result<Option<SavedDocumentInfo>> {
         Ok(None)
     }
 

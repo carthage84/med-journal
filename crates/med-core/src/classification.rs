@@ -82,9 +82,21 @@ mod tests {
         assert_eq!(BpCategory::classify(118, 76), BpCategory::Optimal);
         assert_eq!(BpCategory::classify(126, 78), BpCategory::Normal);
         assert_eq!(BpCategory::classify(132, 82), BpCategory::HighNormal);
-        assert_eq!(BpCategory::classify(135, 84), BpCategory::HypertensionGrade1);
-        assert_eq!(BpCategory::classify(128, 86), BpCategory::HypertensionGrade1);
-        assert_eq!(BpCategory::classify(164, 92), BpCategory::HypertensionGrade2);
-        assert_eq!(BpCategory::classify(182, 112), BpCategory::HypertensionGrade3);
+        assert_eq!(
+            BpCategory::classify(135, 84),
+            BpCategory::HypertensionGrade1
+        );
+        assert_eq!(
+            BpCategory::classify(128, 86),
+            BpCategory::HypertensionGrade1
+        );
+        assert_eq!(
+            BpCategory::classify(164, 92),
+            BpCategory::HypertensionGrade2
+        );
+        assert_eq!(
+            BpCategory::classify(182, 112),
+            BpCategory::HypertensionGrade3
+        );
     }
 }

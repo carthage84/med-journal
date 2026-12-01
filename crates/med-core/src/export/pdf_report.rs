@@ -766,7 +766,10 @@ fn render_bp_section(layout: &mut ReportLayout, entries: &[BloodPressureEntry]) 
         let dt_short = e.measured_at.replace('T', " ");
         let dt_short = dt_short.get(..16).unwrap_or(&dt_short);
         let avg_bp = format!("{}/{}", e.avg_systolic, e.avg_diastolic);
-        let hr = e.avg_pulse.map(|p| p.to_string()).unwrap_or_else(|| "-".into());
+        let hr = e
+            .avg_pulse
+            .map(|p| p.to_string())
+            .unwrap_or_else(|| "-".into());
 
         let status = if let (Some(s2), Some(d2)) = (e.systolic_2, e.diastolic_2) {
             format!(
@@ -888,7 +891,13 @@ fn render_seizures_section(layout: &mut ReportLayout, entries: &[SeizureEntry]) 
             .top_triggers
             .iter()
             .take(3)
-            .map(|tr| format!("{} ({}x)", translate_tag(locale, "trigger", &tr.name), tr.count))
+            .map(|tr| {
+                format!(
+                    "{} ({}x)",
+                    translate_tag(locale, "trigger", &tr.name),
+                    tr.count
+                )
+            })
             .collect::<Vec<_>>()
             .join(", ")
     };
@@ -1021,7 +1030,11 @@ fn render_seizures_section(layout: &mut ReportLayout, entries: &[SeizureEntry]) 
                 post.push(translate_join(locale, "post_ictal", &e.post_ictal_symptoms));
             }
             if let Some(mins) = e.recovery_minutes {
-                post.push(tf(locale, "pdf.sz.recovery", &[("mins", &mins.to_string())]));
+                post.push(tf(
+                    locale,
+                    "pdf.sz.recovery",
+                    &[("mins", &mins.to_string())],
+                ));
             }
             let joined = post.join(" | ");
             layout.add_wrapped_lines(
@@ -1037,7 +1050,11 @@ fn render_seizures_section(layout: &mut ReportLayout, entries: &[SeizureEntry]) 
             let d = if e.injury_details.is_empty() {
                 t(locale, "pdf.sz.injury_yes")
             } else {
-                tf(locale, "pdf.sz.injury_detail", &[("value", &e.injury_details)])
+                tf(
+                    locale,
+                    "pdf.sz.injury_detail",
+                    &[("value", &e.injury_details)],
+                )
             };
             safety.push(d);
         }
@@ -1118,7 +1135,11 @@ fn render_daily_logs_section(layout: &mut ReportLayout, logs: &[DailyLogEntry]) 
             parts.push(tf(locale, "pdf.dl.sleep", &[("value", &val)]));
         }
         if let Some(stress) = log.stress_level {
-            parts.push(tf(locale, "pdf.dl.stress", &[("value", &stress.to_string())]));
+            parts.push(tf(
+                locale,
+                "pdf.dl.stress",
+                &[("value", &stress.to_string())],
+            ));
         }
         if let Some(phase) = log.cycle_phase
             && phase != crate::models::CyclePhase::None

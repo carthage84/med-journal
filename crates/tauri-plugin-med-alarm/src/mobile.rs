@@ -79,7 +79,10 @@ impl<R: Runtime> MedAlarm<R> {
             .map_err(Into::into)
     }
 
-    pub fn save_exported_file(&self, args: SaveFileArgs) -> crate::Result<Option<SavedDocumentInfo>> {
+    pub fn save_exported_file(
+        &self,
+        args: SaveFileArgs,
+    ) -> crate::Result<Option<SavedDocumentInfo>> {
         self.0
             .run_mobile_plugin("saveFile", args)
             .map_err(Into::into)

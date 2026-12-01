@@ -143,9 +143,9 @@ impl Database {
         input: &NewMedicationIntake,
     ) -> CoreResult<MedicationIntake> {
         input.validate()?;
-        let med = self
-            .get_medication(&input.medication_id)?
-            .ok_or_else(|| CoreError::not_found("err.not_found.medication", &input.medication_id))?;
+        let med = self.get_medication(&input.medication_id)?.ok_or_else(|| {
+            CoreError::not_found("err.not_found.medication", &input.medication_id)
+        })?;
 
         let scheduled_date = input.scheduled_date.trim().to_string();
         let scheduled_time = input
@@ -254,10 +254,7 @@ impl Database {
     /// pairing each slot with its recorded intake if already logged.
     pub fn get_daily_dose_schedule(&self, date: &str) -> CoreResult<Vec<ScheduledDoseItem>> {
         let target_date = NaiveDate::parse_from_str(date.trim(), "%Y-%m-%d").map_err(|_| {
-            CoreError::validation_params(
-                "err.daily.date_format",
-                vec![("value", date.to_string())],
-            )
+            CoreError::validation_params("err.daily.date_format", vec![("value", date.to_string())])
         })?;
         let active_meds = self.list_medications(true)?;
         let day_intakes = self.list_medication_intakes(&DateRangeFilter {

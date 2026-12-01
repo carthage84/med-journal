@@ -34,11 +34,32 @@ pub(super) fn render_bp_charts(layout: &mut ReportLayout, entries: &[BloodPressu
     // Legend on the right of chart title
     let leg_y = top;
     layout.add_rect(MARGIN_X + 275.0, leg_y - 6.0, 8.0, 6.0, (13, 122, 114));
-    layout.add_text(MARGIN_X + 286.0, leg_y, 7.6, false, (55, 65, 81), t(locale, "pdf.chart.bp_legend_sys"));
+    layout.add_text(
+        MARGIN_X + 286.0,
+        leg_y,
+        7.6,
+        false,
+        (55, 65, 81),
+        t(locale, "pdf.chart.bp_legend_sys"),
+    );
     layout.add_rect(MARGIN_X + 318.0, leg_y - 6.0, 8.0, 6.0, (29, 78, 216));
-    layout.add_text(MARGIN_X + 329.0, leg_y, 7.6, false, (55, 65, 81), t(locale, "pdf.chart.bp_legend_dia"));
+    layout.add_text(
+        MARGIN_X + 329.0,
+        leg_y,
+        7.6,
+        false,
+        (55, 65, 81),
+        t(locale, "pdf.chart.bp_legend_dia"),
+    );
     layout.add_rect(MARGIN_X + 360.0, leg_y - 6.0, 8.0, 6.0, (147, 51, 234));
-    layout.add_text(MARGIN_X + 371.0, leg_y, 7.6, false, (55, 65, 81), t(locale, "pdf.chart.bp_legend_hr"));
+    layout.add_text(
+        MARGIN_X + 371.0,
+        leg_y,
+        7.6,
+        false,
+        (55, 65, 81),
+        t(locale, "pdf.chart.bp_legend_hr"),
+    );
 
     let box_x = MARGIN_X;
     let box_y = top + 6.0;
@@ -88,7 +109,13 @@ pub(super) fn render_bp_charts(layout: &mut ReportLayout, entries: &[BloodPressu
         let frac = step as f32 / 4.0;
         let val = f32::from(min_y) + frac * span;
         let y = y_at(val);
-        layout.add_line((plot_x, y), (plot_x + plot_w, y), 0.35, (226, 232, 236), None);
+        layout.add_line(
+            (plot_x, y),
+            (plot_x + plot_w, y),
+            0.35,
+            (226, 232, 236),
+            None,
+        );
         layout.add_text(
             box_x + 4.0,
             y + 2.5,
@@ -251,7 +278,11 @@ fn render_bp_distribution_bar(layout: &mut ReportLayout, entries: &[BloodPressur
     let label_str = format!(
         "{}  {}   |   {}   |   {}",
         t(locale, "pdf.chart.bp_dist"),
-        tf(locale, "pdf.chart.bp_dist_normal", &[("pct", &pct(target_cnt).to_string())]),
+        tf(
+            locale,
+            "pdf.chart.bp_dist_normal",
+            &[("pct", &pct(target_cnt).to_string())]
+        ),
         tf(
             locale,
             "pdf.chart.bp_dist_high_normal",
@@ -309,7 +340,14 @@ pub(super) fn render_seizure_charts(layout: &mut ReportLayout, entries: &[Seizur
     // Left panel: Monthly seizure frequency bar chart
     let left_x = MARGIN_X;
     let box_y = top + 6.0;
-    layout.add_text(left_x, top, 8.3, true, (31, 41, 55), t(locale, "pdf.chart.seizure_freq"));
+    layout.add_text(
+        left_x,
+        top,
+        8.3,
+        true,
+        (31, 41, 55),
+        t(locale, "pdf.chart.seizure_freq"),
+    );
     layout.add_rect(left_x, box_y, half_w, box_h, (250, 252, 252));
     layout.add_rect_outline(left_x, box_y, half_w, box_h, 0.5, (213, 221, 224));
 
@@ -371,7 +409,12 @@ pub(super) fn render_seizure_charts(layout: &mut ReportLayout, entries: &[Seizur
             t(locale, "common.no_data"),
         );
     } else {
-        let max_tr = top_triggers.iter().map(|(_, c)| *c).max().unwrap_or(1).max(1);
+        let max_tr = top_triggers
+            .iter()
+            .map(|(_, c)| *c)
+            .max()
+            .unwrap_or(1)
+            .max(1);
         let row_h = 16.5;
         for (i, (raw_name, cnt)) in top_triggers.iter().enumerate() {
             let ry = box_y + 13.0 + i as f32 * row_h;
@@ -567,7 +610,10 @@ fn truncate_short(text: &str, max_chars: usize) -> String {
     if chars.len() <= max_chars {
         text.to_string()
     } else {
-        let mut s: String = chars.into_iter().take(max_chars.saturating_sub(1)).collect();
+        let mut s: String = chars
+            .into_iter()
+            .take(max_chars.saturating_sub(1))
+            .collect();
         s.push('…');
         s
     }

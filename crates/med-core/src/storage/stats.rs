@@ -107,7 +107,11 @@ pub fn compute_seizure_stats(entries: &[SeizureEntry], today: NaiveDate) -> Seiz
     let cutoff_30d = (today - Duration::days(29)).format("%Y-%m-%d").to_string();
     let last_30_days_count = entries
         .iter()
-        .filter(|e| e.occurred_at.get(..10).is_some_and(|d| d >= cutoff_30d.as_str()))
+        .filter(|e| {
+            e.occurred_at
+                .get(..10)
+                .is_some_and(|d| d >= cutoff_30d.as_str())
+        })
         .count();
 
     let days_since_last = entries

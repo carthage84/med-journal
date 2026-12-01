@@ -1,5 +1,5 @@
-use med_core::i18n::{Locale, t, tf};
 use med_core::Database;
+use med_core::i18n::{Locale, t, tf};
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -46,10 +46,7 @@ impl AppState {
         F: FnOnce(&mut Database) -> med_core::CoreResult<T>,
     {
         let locale = self.active_locale();
-        let mut guard = self
-            .db
-            .lock()
-            .map_err(|_| t(locale, "err.state.db_lock"))?;
+        let mut guard = self.db.lock().map_err(|_| t(locale, "err.state.db_lock"))?;
         f(&mut guard).map_err(|e| e.localize(locale))
     }
 

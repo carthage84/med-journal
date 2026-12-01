@@ -99,7 +99,9 @@ impl Database {
             let post = join_tags(locale, "post_ictal", &e.post_ictal_symptoms, "; ");
             wtr.write_record([
                 e.occurred_at,
-                e.duration_seconds.map(|v| v.to_string()).unwrap_or_default(),
+                e.duration_seconds
+                    .map(|v| v.to_string())
+                    .unwrap_or_default(),
                 bool_label(locale, e.used_stopwatch),
                 e.consciousness.label(locale),
                 types,
@@ -107,7 +109,9 @@ impl Database {
                 aura,
                 triggers,
                 post,
-                e.recovery_minutes.map(|v| v.to_string()).unwrap_or_default(),
+                e.recovery_minutes
+                    .map(|v| v.to_string())
+                    .unwrap_or_default(),
                 bool_label(locale, e.injury_occurred),
                 e.injury_details,
                 bool_label(locale, e.rescue_med_given),
@@ -147,14 +151,10 @@ impl Database {
                 bool_label(locale, e.meds_taken),
                 e.missed_meds_note,
                 e.sleep_hours.map(|h| format!("{h:.1}")).unwrap_or_default(),
-                e.sleep_quality
-                    .map(|q| q.label(locale))
-                    .unwrap_or_default(),
+                e.sleep_quality.map(|q| q.label(locale)).unwrap_or_default(),
                 e.stress_level.map(|s| s.to_string()).unwrap_or_default(),
                 side_effects,
-                e.cycle_phase
-                    .map(|c| c.label(locale))
-                    .unwrap_or_default(),
+                e.cycle_phase.map(|c| c.label(locale)).unwrap_or_default(),
                 e.notes,
             ])?;
         }

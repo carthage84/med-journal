@@ -181,9 +181,7 @@ impl Database {
                 self.upsert_medication_intake(intake)?;
                 summary.medication_intakes_imported += 1;
             }
-            if restore_settings
-                && let Some(settings) = &bundle.settings
-            {
+            if restore_settings && let Some(settings) = &bundle.settings {
                 self.save_settings(settings)?;
                 summary.settings_restored = true;
             }

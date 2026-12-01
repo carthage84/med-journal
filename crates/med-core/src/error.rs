@@ -33,10 +33,7 @@ impl LocalizableMessage {
                 (*k, val)
             })
             .collect();
-        let refs: Vec<(&str, &str)> = resolved
-            .iter()
-            .map(|(k, v)| (*k, v.as_str()))
-            .collect();
+        let refs: Vec<(&str, &str)> = resolved.iter().map(|(k, v)| (*k, v.as_str())).collect();
         tf(locale, self.key, &refs)
     }
 }
