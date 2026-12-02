@@ -2,7 +2,7 @@
 
 An offline-first, privacy-focused health diary for **Android** (with desktop preview) built to track daily **blood pressure** (ESC / ESH / PTNT home monitoring guidelines) and **epileptic seizures** (ILAE-aligned seizure diary).
 
-> Built for a family member after an unexpected diagnosis, because existing Play Store tracking apps were either cloud-locked, ad-funded, or missing what a neurologist and cardiologist actually ask for during a consultation.
+> Built for a family member after an unexpected diagnosis: mainstream epilepsy apps required accounts and cloud sync, Play Store blood pressure trackers gated PDF reports behind ads or subscriptions, and nothing combined both (plus strict 12h medication alarms) in one strictly offline app.
 
 All health data stays strictly local in an embedded SQLite database on the user's device — no account, no cloud sync, no telemetry, and no network permissions in release builds. The user decides when, what date range, and with whom to share exported reports.
 
