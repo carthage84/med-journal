@@ -6,6 +6,39 @@ An offline-first, privacy-focused health diary for **Android** (with desktop pre
 
 All health data stays strictly local in an embedded SQLite database on the user's device — no account, no cloud sync, no telemetry, and no network permissions in release builds. The user decides when, what date range, and with whom to share exported reports.
 
+<p align="center">
+  <img src="docs/screenshots/home-meds-stopwatch.png" alt="Home screen — daily medication schedule and one-tap seizure stopwatch" width="245" />
+  <img src="docs/screenshots/bp-analytics.png" alt="Blood pressure trend chart, ESC/PTNT reading distribution, and history" width="245" />
+  <img src="docs/screenshots/seizure-analytics.png" alt="Seizure frequency chart, top triggers, and ILAE history card" width="245" />
+</p>
+
+<p align="center">
+  <em>Android screenshots using synthetic sample data (<code>John Doe</code>).</em>
+</p>
+
+<details>
+<summary><strong>Sample vector PDF report for doctors</strong> (55 KB, generated locally in pure Rust with <code>krilla</code>)</summary>
+<br />
+<p align="center">
+  <img src="docs/screenshots/pdf-report-p2.png" alt="Generated PDF report — blood pressure vector trend chart and clinical table" width="390" />
+  <img src="docs/screenshots/pdf-report-p3.png" alt="Generated PDF report — ILAE seizure charts, clinical summary, and 21-day sleep/adherence chart" width="390" />
+</p>
+<p align="center">
+  <a href="docs/sample-report.pdf">Open full 4-page vector PDF sample (55 KB)</a>
+</p>
+</details>
+
+<details>
+<summary><strong>More app screenshots</strong> (Dashboard, plain-language ILAE entry, local export, 12h reminders)</summary>
+<br />
+<p align="center">
+  <img src="docs/screenshots/home-dashboard.png" alt="Home dashboard with blood pressure mean and seizure-free streak" width="205" />
+  <img src="docs/screenshots/seizure-entry-ilae.png" alt="Plain-language seizure entry mapped to clinical ILAE terminology" width="205" />
+  <img src="docs/screenshots/export-local.png" alt="Local PDF, CSV, and JSON export screen" width="205" />
+  <img src="docs/screenshots/medication-reminders.png" alt="Flexible medication reminder schedule with automatic every-12h pairing" width="205" />
+</p>
+</details>
+
 ## Medical & Reliability Disclaimer
 
 - **Personal record-keeping tool only:** Med Journal is a personal diary and reporting utility, **not** a certified medical device. It does not diagnose, treat, cure, or prevent any medical condition and is not a substitute for professional medical advice, diagnosis, or emergency care. Always consult a qualified physician regarding treatment changes, medication dosing, or emergencies.
@@ -91,6 +124,8 @@ cd ..
 # 2. Launch the app in a phone-sized preview window (420x840)
 cargo tauri dev
 ```
+
+> **Explore with synthetic sample data:** Go to **More → Export → Restore backup (JSON) → Choose JSON backup file…** and load [`docs/demo/john-doe-sample.json`](docs/demo/john-doe-sample.json) to populate 30 days of synthetic readings, seizure records, medications, and daily logs.
 
 ### Tests & Quality Checks
 
