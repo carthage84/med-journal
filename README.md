@@ -178,7 +178,7 @@ cargo tauri android build --apk --target aarch64
 ```properties
 password=<keystore-password>
 keyAlias=upload
-storeFile=../upload-keystore.jks
+storeFile=upload-keystore.jks
 ```
 
 ## License
