@@ -125,7 +125,7 @@ jobs:
           cat > src-tauri/gen/android/keystore.properties <<EOF
           password=${KEYSTORE_PASS}
           keyAlias=${KEY_ALIAS}
-          storeFile=../upload-keystore.jks
+          storeFile=upload-keystore.jks
           EOF
 
       - name: Build signed Android APKs (ARM64 + Universal)
