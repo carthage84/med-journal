@@ -29,21 +29,21 @@ class MedAlarmReceiver : BroadcastReceiver() {
                 val medId = intent.getStringExtra(AlarmScheduler.EXTRA_MED_ID) ?: ""
                 val schedTime = intent.getStringExtra(AlarmScheduler.EXTRA_SCHEDULED_TIME) ?: ""
                 AlarmStorage.recordPendingAction(context, medId, schedTime, "taken")
-                context.stopService(Intent(context, MedAlarmService::class.java))
+                MedAlarmService.stopImmediately(context)
             }
 
             AlarmScheduler.ACTION_SNOOZE -> {
                 val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
                 val minutes = intent.getIntExtra(AlarmScheduler.EXTRA_SNOOZE_MIN, 10)
                 val alarm = MedAlarmService.currentAlarm ?: AlarmStorage.findAlarm(context, alarmId)
-                context.stopService(Intent(context, MedAlarmService::class.java))
+                MedAlarmService.stopImmediately(context)
                 if (alarm != null) {
                     AlarmScheduler.scheduleSnooze(context, alarm, minutes)
                 }
             }
 
             AlarmScheduler.ACTION_DISMISS -> {
-                context.stopService(Intent(context, MedAlarmService::class.java))
+                MedAlarmService.stopImmediately(context)
             }
         }
     }

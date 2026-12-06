@@ -30,15 +30,43 @@ class MedAlarmService : Service() {
 
         @Volatile
         var currentAlarm: StoredAlarm? = null
+
+        @Volatile
+        private var activeInstance: MedAlarmService? = null
+
+        private val mainHandler = Handler(Looper.getMainLooper())
+
+        fun stopImmediately(context: Context) {
+            currentAlarm = null
+            val instance = activeInstance
+            if (instance != null) {
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    instance.silenceAndStopSelf()
+                } else {
+                    mainHandler.post { instance.silenceAndStopSelf() }
+                }
+            }
+            val appCtx = context.applicationContext
+            try {
+                appCtx.stopService(Intent(appCtx, MedAlarmService::class.java))
+            } catch (_: Exception) {
+            }
+            try {
+                val nm = appCtx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                nm.cancel(NOTIFICATION_ID)
+            } catch (_: Exception) {
+            }
+        }
     }
 
     private var ringtone: Ringtone? = null
     private var player: MediaPlayer? = null
     private var vibrator: Vibrator? = null
     private val handler = Handler(Looper.getMainLooper())
-    private val autoStopRunnable = Runnable { stopSelf() }
+    private val autoStopRunnable = Runnable { silenceAndStopSelf() }
     private val keepLoopingRunnable = object : Runnable {
         override fun run() {
+            // Only used on API < 28 where Ringtone.isLooping is unavailable.
             val rt = ringtone ?: return
             try {
                 if (!rt.isPlaying) {
@@ -50,11 +78,29 @@ class MedAlarmService : Service() {
         }
     }
 
+    private fun silenceAndStopSelf() {
+        handler.removeCallbacks(autoStopRunnable)
+        stopAlarmAudio()
+        stopVibration()
+        currentAlarm = null
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(true)
+            }
+        } catch (_: Exception) {
+        }
+        stopSelf()
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        activeInstance = this
         if (intent == null) {
-            stopSelf()
+            silenceAndStopSelf()
             return START_NOT_STICKY
         }
 
@@ -228,7 +274,11 @@ class MedAlarmService : Service() {
                     }
                     rt.play()
                     ringtone = rt
-                    handler.postDelayed(keepLoopingRunnable, 2000L)
+                    // On API 28+ native rt.isLooping handles looping; polling rt.isPlaying
+                    // on Xiaomi HyperOS / remote IRingtonePlayer returns false and stacks playbacks.
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+                        handler.postDelayed(keepLoopingRunnable, 2000L)
+                    }
                     return
                 }
             } catch (_: Exception) {
@@ -258,7 +308,11 @@ class MedAlarmService : Service() {
     private fun releaseMediaPlayer(mp: MediaPlayer) {
         try {
             mp.setOnErrorListener(null)
-            if (mp.isPlaying) mp.stop()
+            mp.isLooping = false
+        } catch (_: Exception) {
+        }
+        try {
+            mp.stop()
         } catch (_: Exception) {
         }
         try {
@@ -273,9 +327,18 @@ class MedAlarmService : Service() {
 
     private fun stopAlarmAudio() {
         handler.removeCallbacks(keepLoopingRunnable)
-        ringtone?.let {
+        ringtone?.let { rt ->
             try {
-                if (it.isPlaying) it.stop()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    rt.isLooping = false
+                }
+            } catch (_: Exception) {
+            }
+            // Always call stop() unconditionally: Ringtone.isPlaying is unreliable for
+            // remote IRingtonePlayer on Android 13-15 / Xiaomi HyperOS and often returns false
+            // while audio is still playing.
+            try {
+                rt.stop()
             } catch (_: Exception) {
             }
         }
@@ -309,6 +372,9 @@ class MedAlarmService : Service() {
     }
 
     override fun onDestroy() {
+        if (activeInstance === this) {
+            activeInstance = null
+        }
         handler.removeCallbacks(autoStopRunnable)
         stopAlarmAudio()
         stopVibration()

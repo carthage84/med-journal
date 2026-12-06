@@ -34,6 +34,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 
 @InvokeArg
 class PickSoundArgs {
@@ -75,6 +76,7 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     private val lock = Any()
+    private val playbackSeq = AtomicLong(0L)
     private var previewRingtone: Ringtone? = null
     private var previewPlayer: MediaPlayer? = null
     private var previewVibrator: Vibrator? = null
@@ -87,6 +89,7 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
     private val stopPreviewRunnable = Runnable { stopPreviewInternal() }
     private val keepLoopingRunnable = object : Runnable {
         override fun run() {
+            // Only used on API < 28 where Ringtone.isLooping is unavailable.
             val rt: Ringtone?
             val shouldLoop: Boolean
             synchronized(lock) {
@@ -106,6 +109,7 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
 
     init {
         stopActivePreview = {
+            playbackSeq.incrementAndGet()
             previewHandler.post { stopPreviewInternal() }
         }
     }
@@ -157,6 +161,7 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
             }
         }
 
+        playbackSeq.incrementAndGet()
         activity.runOnUiThread {
             stopPreviewInternal()
             try {
@@ -228,7 +233,16 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
             return
         }
 
+        // Capture a monotonic generation token synchronously so any subsequent stop/dismiss
+        // immediately invalidates an in-flight start queued on another thread.
+        val mySeq = playbackSeq.incrementAndGet()
+
         previewHandler.post {
+            if (playbackSeq.get() != mySeq) {
+                invoke.resolve()
+                return@post
+            }
+
             // If native foreground service is already ringing for a looping alarm, avoid double audio
             if (args.looping && MedAlarmService.currentAlarm != null) {
                 invoke.resolve()
@@ -246,21 +260,38 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
 
             // 1. Prefer Android Ringtone API (uses system IRingtonePlayer on USAGE_ALARM stream)
             for (uri in uris) {
+                if (playbackSeq.get() != mySeq) {
+                    invoke.resolve()
+                    return@post
+                }
                 try {
                     val rt = RingtoneManager.getRingtone(appCtx, uri)
                     if (rt != null) {
+                        if (playbackSeq.get() != mySeq) {
+                            invoke.resolve()
+                            return@post
+                        }
                         rt.audioAttributes = attrs
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                             rt.isLooping = args.looping
                         }
-                        rt.play()
                         synchronized(lock) {
                             previewRingtone = rt
                             isLoopingPlayback = args.looping
                         }
+                        rt.play()
+                        // If a stop raced with rt.play(), immediately silence it.
+                        if (playbackSeq.get() != mySeq) {
+                            stopPreviewInternal()
+                            invoke.resolve()
+                            return@post
+                        }
                         if (args.looping) {
                             if (args.vibrate) startPreviewVibration(appCtx)
-                            previewHandler.postDelayed(keepLoopingRunnable, 2000L)
+                            // Only poll isPlaying on API < 28 where rt.isLooping is unavailable.
+                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+                                previewHandler.postDelayed(keepLoopingRunnable, 2000L)
+                            }
                         } else {
                             previewHandler.postDelayed(stopPreviewRunnable, 3500L)
                         }
@@ -274,6 +305,10 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
 
             // 2. Fallback to MediaPlayer with guaranteed release on error/completion
             for (uri in uris) {
+                if (playbackSeq.get() != mySeq) {
+                    invoke.resolve()
+                    return@post
+                }
                 var mp: MediaPlayer? = null
                 try {
                     mp = MediaPlayer().apply {
@@ -288,12 +323,17 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
                             true
                         }
                         prepare()
-                        start()
+                    }
+                    if (playbackSeq.get() != mySeq) {
+                        releasePlayerSafely(mp)
+                        invoke.resolve()
+                        return@post
                     }
                     synchronized(lock) {
                         previewPlayer = mp
                         isLoopingPlayback = args.looping
                     }
+                    mp.start()
                     if (args.looping) {
                         if (args.vibrate) startPreviewVibration(appCtx)
                     } else {
@@ -313,6 +353,7 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun stopPreviewSound(invoke: Invoke) {
+        playbackSeq.incrementAndGet()
         previewHandler.post {
             stopPreviewInternal()
             invoke.resolve()
@@ -336,21 +377,27 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
 
     @Command
     fun stopRingingAlarm(invoke: Invoke) {
-        previewHandler.post { stopPreviewInternal() }
-        activity.stopService(Intent(activity, MedAlarmService::class.java))
-        invoke.resolve()
+        playbackSeq.incrementAndGet()
+        previewHandler.post {
+            stopPreviewInternal()
+            MedAlarmService.stopImmediately(activity.applicationContext)
+            invoke.resolve()
+        }
     }
 
     @Command
     fun snoozeRingingAlarm(invoke: Invoke) {
         val args = invoke.parseArgs(SnoozeArgs::class.java)
-        previewHandler.post { stopPreviewInternal() }
-        val alarm = MedAlarmService.currentAlarm
-        activity.stopService(Intent(activity, MedAlarmService::class.java))
-        if (alarm != null) {
-            AlarmScheduler.scheduleSnooze(activity.applicationContext, alarm, args.minutes)
+        playbackSeq.incrementAndGet()
+        previewHandler.post {
+            stopPreviewInternal()
+            val alarm = MedAlarmService.currentAlarm
+            MedAlarmService.stopImmediately(activity.applicationContext)
+            if (alarm != null) {
+                AlarmScheduler.scheduleSnooze(activity.applicationContext, alarm, args.minutes)
+            }
+            invoke.resolve()
         }
-        invoke.resolve()
     }
 
     @Command
@@ -635,12 +682,14 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
     override fun onPause(activity: AppCompatActivity) {
         val looping = synchronized(lock) { isLoopingPlayback }
         if (!looping) {
+            playbackSeq.incrementAndGet()
             stopPreviewInternal()
         }
         super.onPause(activity)
     }
 
     override fun onDestroy(activity: AppCompatActivity) {
+        playbackSeq.incrementAndGet()
         stopPreviewInternal()
         stopActivePreview = null
         super.onDestroy(activity)
@@ -673,10 +722,11 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
         try {
             mp.setOnCompletionListener(null)
             mp.setOnErrorListener(null)
+            mp.isLooping = false
         } catch (_: Exception) {
         }
         try {
-            if (mp.isPlaying) mp.stop()
+            mp.stop()
         } catch (_: Exception) {
         }
         try {
@@ -704,9 +754,17 @@ class MedAlarmPlugin(private val activity: Activity) : Plugin(activity) {
             previewVibrator = null
             isLoopingPlayback = false
         }
-        rt?.let {
+        rt?.let { ring ->
             try {
-                if (it.isPlaying) it.stop()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    ring.isLooping = false
+                }
+            } catch (_: Exception) {
+            }
+            // Always call stop() unconditionally: Ringtone.isPlaying frequently returns false
+            // on Android 13-15 / Xiaomi HyperOS remote IRingtonePlayer while audio is still playing.
+            try {
+                ring.stop()
             } catch (_: Exception) {
             }
         }

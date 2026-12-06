@@ -90,7 +90,7 @@ class MedAlarmActivity : AppCompatActivity() {
             minimumHeight = dp(64)
             setOnClickListener {
                 AlarmStorage.recordPendingAction(this@MedAlarmActivity, medId, scheduledTime, "taken")
-                stopService(Intent(this@MedAlarmActivity, MedAlarmService::class.java))
+                MedAlarmService.stopImmediately(this@MedAlarmActivity)
                 packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
                     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                     startActivity(launch)
@@ -106,12 +106,12 @@ class MedAlarmActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#2E3B46"))
             minimumHeight = dp(56)
             setOnClickListener {
-                val snoozeIntent = Intent(this@MedAlarmActivity, MedAlarmReceiver::class.java).apply {
-                    action = AlarmScheduler.ACTION_SNOOZE
-                    putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
-                    putExtra(AlarmScheduler.EXTRA_SNOOZE_MIN, snoozeMin)
+                val alarm = MedAlarmService.currentAlarm
+                    ?: AlarmStorage.findAlarm(this@MedAlarmActivity, alarmId)
+                MedAlarmService.stopImmediately(this@MedAlarmActivity)
+                if (alarm != null) {
+                    AlarmScheduler.scheduleSnooze(this@MedAlarmActivity, alarm, snoozeMin)
                 }
-                sendBroadcast(snoozeIntent)
                 finish()
             }
         }
@@ -123,7 +123,7 @@ class MedAlarmActivity : AppCompatActivity() {
             setBackgroundColor(Color.TRANSPARENT)
             minimumHeight = dp(48)
             setOnClickListener {
-                stopService(Intent(this@MedAlarmActivity, MedAlarmService::class.java))
+                MedAlarmService.stopImmediately(this@MedAlarmActivity)
                 finish()
             }
         }

@@ -112,6 +112,7 @@
   let acknowledgedAlarmSlots = $state<Record<string, boolean>>({});
   let nativeAlarmSupported = $state<boolean | null>(null);
   let settingsVersion = 0;
+  let ringingSlotKey: string | null = null;
 
   function slotKey(item: ScheduledDoseItem): string {
     return `${item.medication_id}|${item.scheduled_date}|${item.scheduled_time}`;
@@ -137,9 +138,15 @@
   });
 
   $effect(() => {
-    if (activeAlarmDose && settings.alarm_mode) {
-      if (nativeAlarmSupported === null) return;
-      if (nativeAlarmSupported) {
+    const dose = activeAlarmDose;
+    const alarmEnabled = settings.alarm_mode;
+    const isNative = nativeAlarmSupported;
+    if (dose && alarmEnabled) {
+      if (isNative === null) return;
+      const key = slotKey(dose);
+      if (ringingSlotKey === key) return;
+      ringingSlotKey = key;
+      if (isNative) {
         stopAlarmTone();
         void previewSystemAlarmSound(settings.alarm_sound_uri, {
           looping: true,
@@ -148,10 +155,12 @@
       } else {
         startLoopingAlarmTone(settings.alarm_sound_uri);
       }
-    } else {
+    } else if (ringingSlotKey !== null) {
+      ringingSlotKey = null;
       stopAlarmTone();
-      if (nativeAlarmSupported) {
+      if (isNative) {
         void stopSystemPreviewSound();
+        void stopRingingNativeAlarm();
       }
     }
   });
@@ -261,11 +270,11 @@
   }
 
   async function handleTakeNow(dose: ScheduledDoseItem) {
-    stopAlarmTone();
-    await stopSystemPreviewSound();
-    await stopRingingNativeAlarm();
     const key = slotKey(dose);
+    ringingSlotKey = null;
     acknowledgedAlarmSlots = { ...acknowledgedAlarmSlots, [key]: true };
+    stopAlarmTone();
+    await stopRingingNativeAlarm();
 
     const exactNow = nowLocalIsoSeconds();
     await api.recordMedicationIntake({
@@ -286,21 +295,21 @@
   }
 
   function handleSnoozeAlarm(dose: ScheduledDoseItem) {
-    stopAlarmTone();
-    void stopSystemPreviewSound();
-    const mins = Math.max(1, settings.alarm_snooze_minutes || 10);
-    void snoozeRingingNativeAlarm(mins);
     const key = slotKey(dose);
+    const mins = Math.max(1, settings.alarm_snooze_minutes || 10);
+    ringingSlotKey = null;
     snoozedUntil = { ...snoozedUntil, [key]: Date.now() + mins * 60_000 };
+    stopAlarmTone();
+    void snoozeRingingNativeAlarm(mins);
     showNotice(t('alarm.snoozed_notice', { name: dose.medication_name, mins }));
   }
 
   async function handleSkipDose(dose: ScheduledDoseItem) {
-    stopAlarmTone();
-    await stopSystemPreviewSound();
-    await stopRingingNativeAlarm();
     const key = slotKey(dose);
+    ringingSlotKey = null;
     acknowledgedAlarmSlots = { ...acknowledgedAlarmSlots, [key]: true };
+    stopAlarmTone();
+    await stopRingingNativeAlarm();
 
     const exactNow = nowLocalIsoSeconds();
     await api.recordMedicationIntake({
